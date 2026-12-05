@@ -12,7 +12,9 @@ def get_process_metrics():
     for process in psutil.process_iter():
 
         try:
+
             process.cpu_percent(interval=None)
+
             active_processes.append(process)
 
         except (
@@ -20,6 +22,7 @@ def get_process_metrics():
             psutil.AccessDenied,
             psutil.ZombieProcess
         ):
+
             continue
 
     time.sleep(0.1)
@@ -29,12 +32,15 @@ def get_process_metrics():
     for process in active_processes:
 
         try:
+
             process_info = {
                 "pid": process.pid,
                 "name": process.name(),
+
                 "cpu_percent": round(
                     process.cpu_percent(interval=None), 2
                 ),
+
                 "memory_percent": round(
                     process.memory_percent(), 2
                 )
@@ -47,6 +53,7 @@ def get_process_metrics():
             psutil.AccessDenied,
             psutil.ZombieProcess
         ):
+
             continue
 
     processes.sort(

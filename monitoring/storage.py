@@ -2,7 +2,7 @@
 import json
 import os
 
-from monitoring.config import OUTPUT_FILE
+from monitoring.config import OUTPUT_FILE, logger
 
 
 def save_metrics(metrics):
@@ -19,5 +19,7 @@ def save_metrics(metrics):
     ) as file:
 
         file.write(
-            json.dumps(metrics) + "\n"
+            json.dumps(metrics, allow_nan=False) + "\n"
         )
+
+    logger.info("Metrics saved successfully")

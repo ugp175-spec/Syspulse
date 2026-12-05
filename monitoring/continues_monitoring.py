@@ -1,3 +1,4 @@
+
 import psutil
 import time
 import json
@@ -15,6 +16,8 @@ from monitoring.colle.process import get_process_metrics
 
 from monitoring.storage import save_metrics
 
+from monitoring.validator import validate_metrics
+
 
 INTERVAL = MONITORING_INTERVAL
 
@@ -28,6 +31,7 @@ def get_disk_metrics():
     for partition in partitions:
 
         try:
+
             usage = psutil.disk_usage(partition.mountpoint)
 
             disk_data.append({
@@ -176,6 +180,19 @@ def main():
                     download_mbps
                 )
 
+                is_valid, message = validate_metrics(metrics)
+
+                if not is_valid:
+
+                    logger.warning(
+                        "Invalid metrics skipped: %s",
+                        message
+                    )
+
+                    print("Invalid metrics:", message)
+
+                    continue
+
                 print("\n" + "=" * 45)
 
                 print(
@@ -183,10 +200,6 @@ def main():
                 )
 
                 save_metrics(metrics)
-
-                logger.info(
-                    "Metrics collected successfully"
-                )
 
             except Exception:
 
