@@ -1,10 +1,11 @@
 
 const { validateMetrics } = require("../validators/metrics.validator");
 
-// Temporary storage. MongoDB will replace this later.
+// Temporary in-memory storage
 const metricsStore = [];
 
 const MAX_METRICS = 1000;
+
 
 // Receive metrics from Python agents
 function receiveMetrics(req, res) {
@@ -41,7 +42,7 @@ function receiveMetrics(req, res) {
 }
 
 
-// Get the latest metric
+// Get the latest metric across all devices
 function getLatestMetrics(req, res) {
 
     const deviceId = req.query.device_id;
@@ -68,7 +69,7 @@ function getLatestMetrics(req, res) {
 }
 
 
-// Get the number of stored records
+// Count all stored metric records
 function getMetricsCount(req, res) {
 
     return res.status(200).json({
@@ -77,8 +78,174 @@ function getMetricsCount(req, res) {
     });
 }
 
+
+// Get all unique devices
+function getDevices(req, res) {
+
+    const devicesMap = new Map();
+
+    for (const metric of metricsStore) {
+
+        const deviceId = metric.device.device_id;
+
+        const receivedAt = metric.received_at;
+
+        if (!devicesMap.has(deviceId)) {
+
+            devicesMap.set(deviceId, {
+                device: metric.device,
+                first_seen_in_memory: receivedAt,
+                last_seen: receivedAt,
+                records_in_memory: 1
+            });
+
+        } else {
+
+            const existingDevice = devicesMap.get(deviceId);
+
+            existingDevice.records_in_memory++;
+
+            existingDevice.last_seen = receivedAt;
+
+            existingDevice.device = metric.device;
+        }
+    }
+
+    const devices = Array.from(devicesMap.values()).map(item => {
+
+        const elapsedSeconds =
+            (Date.now() - Date.parse(item.last_seen)) / 1000;
+
+        return {
+            ...item,
+            reporting_status:
+                elapsedSeconds <= 15 ? "recent" : "stale"
+        };
+
+    });
+
+    devices.sort(
+        (a, b) =>
+            Date.parse(b.last_seen) - Date.parse(a.last_seen)
+    );
+
+    return res.status(200).json({
+        success: true,
+        total_devices: devices.length,
+        devices: devices
+    });
+}
+
+
+// Get information about one device
+function getDeviceById(req, res) {
+
+    const deviceId = req.params.deviceId;
+
+    const deviceMetrics = metricsStore.filter(
+        metric => metric.device.device_id === deviceId
+    );
+
+    if (deviceMetrics.length === 0) {
+        return res.status(404).json({
+            success: false,
+            message: "Device not found"
+        });
+    }
+
+    const latestMetric =
+        deviceMetrics[deviceMetrics.length - 1];
+
+    const firstMetric = deviceMetrics[0];
+
+    return res.status(200).json({
+        success: true,
+
+        device: latestMetric.device,
+
+        first_seen_in_memory: firstMetric.received_at,
+
+        last_seen: latestMetric.received_at,
+
+        records_in_memory: deviceMetrics.length,
+
+        latest_metrics: latestMetric
+    });
+}
+
+
+// Get latest metric for one device
+function getDeviceLatestMetrics(req, res) {
+
+    const deviceId = req.params.deviceId;
+
+    const deviceMetrics = metricsStore.filter(
+        metric => metric.device.device_id === deviceId
+    );
+
+    if (deviceMetrics.length === 0) {
+        return res.status(404).json({
+            success: false,
+            message: "No metrics found for this device"
+        });
+    }
+
+    return res.status(200).json({
+        success: true,
+        data: deviceMetrics[deviceMetrics.length - 1]
+    });
+}
+
+
+// Get metric history for one device
+function getDeviceMetrics(req, res) {
+
+    const deviceId = req.params.deviceId;
+
+    const requestedLimit =
+        req.query.limit === undefined
+            ? 50
+            : Number(req.query.limit);
+
+    if (
+        !Number.isInteger(requestedLimit) ||
+        requestedLimit < 1 ||
+        requestedLimit > 100
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Limit must be an integer between 1 and 100"
+        });
+    }
+
+    const deviceMetrics = metricsStore.filter(
+        metric => metric.device.device_id === deviceId
+    );
+
+    if (deviceMetrics.length === 0) {
+        return res.status(404).json({
+            success: false,
+            message: "No metrics found for this device"
+        });
+    }
+
+    const history = deviceMetrics.slice(-requestedLimit);
+
+    return res.status(200).json({
+        success: true,
+        device_id: deviceId,
+        returned_records: history.length,
+        data: history
+    });
+}
+
+
 module.exports = {
     receiveMetrics,
     getLatestMetrics,
-    getMetricsCount
+    getMetricsCount,
+    getDevices,
+    getDeviceById,
+    getDeviceLatestMetrics,
+    getDeviceMetrics
 };

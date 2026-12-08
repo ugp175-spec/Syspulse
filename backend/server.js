@@ -2,13 +2,16 @@
 const express = require("express");
 
 const metricsRoutes = require("./routes/metrics.routes");
+const devicesRoutes = require("./routes/devices.routes");
 
 const app = express();
 
 const PORT = process.env.PORT || 8000;
 
-// Parse incoming JSON
+
+// Parse JSON requests
 app.use(express.json({ limit: "1mb" }));
+
 
 // Home route
 app.get("/", (req, res) => {
@@ -20,6 +23,7 @@ app.get("/", (req, res) => {
 
 });
 
+
 // Health check
 app.get("/health", (req, res) => {
 
@@ -30,8 +34,14 @@ app.get("/health", (req, res) => {
 
 });
 
-// Metrics API routes
+
+// Metrics APIs
 app.use("/api/v1/metrics", metricsRoutes);
+
+
+// Device APIs
+app.use("/api/v1/devices", devicesRoutes);
+
 
 // Handle unknown routes
 app.use((req, res) => {
@@ -43,14 +53,17 @@ app.use((req, res) => {
 
 });
 
-// Handle invalid JSON and other errors
+
+// Error handling
 app.use((err, req, res, next) => {
 
     if (err instanceof SyntaxError && err.status === 400) {
+
         return res.status(400).json({
             success: false,
             message: "Invalid JSON request"
         });
+
     }
 
     console.error(err);
@@ -62,13 +75,20 @@ app.use((err, req, res, next) => {
 
 });
 
+
 // Start server
 app.listen(PORT, "127.0.0.1", () => {
 
     console.log("--------------------------------");
     console.log("       SYSPULSE BACKEND");
     console.log("--------------------------------");
+
     console.log(`Server running at http://127.0.0.1:${PORT}`);
+
+    console.log("Metrics API: /api/v1/metrics");
+
+    console.log("Devices API: /api/v1/devices");
+
     console.log("Press CTRL + C to stop.");
 
 });
