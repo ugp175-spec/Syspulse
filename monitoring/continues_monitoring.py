@@ -10,6 +10,8 @@ from monitoring.config import (
     logger
 )
 
+from monitoring.uploader import send_metrics
+
 from monitoring.device import get_device_info
 
 from monitoring.colle.process import get_process_metrics
@@ -200,6 +202,8 @@ def main():
                 )
 
                 save_metrics(metrics)
+
+                send_metrics(metrics)
 
             except Exception:
 

@@ -10,3 +10,5 @@ Thumbs.db
 monitoring/metrics.jsonl
 monitoring/device.json
 logs/
+node_modules/
+
