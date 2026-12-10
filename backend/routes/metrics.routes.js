@@ -9,13 +9,23 @@ const {
     getMetricsCount
 } = require("../controllers/metrics.controller");
 
-// Receive monitoring data
-router.post("/", receiveMetrics);
+const {
+    authenticateDevice
+} = require("../middleware/deviceAuth");
 
-// Get latest monitoring data
+
+// Device authentication is required before accepting metrics
+router.post(
+    "/",
+    authenticateDevice,
+    receiveMetrics
+);
+
+
+// These read endpoints are retained from Day 5
 router.get("/latest", getLatestMetrics);
 
-// Get total records
 router.get("/count", getMetricsCount);
+
 
 module.exports = router;

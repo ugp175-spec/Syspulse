@@ -11,4 +11,4 @@ monitoring/metrics.jsonl
 monitoring/device.json
 logs/
 node_modules/
-
+backend/data/device-keys.json
