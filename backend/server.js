@@ -1,8 +1,18 @@
 
+const path = require("path");
+
+// Load backend/.env explicitly
+require("dotenv").config({
+    path: path.join(__dirname, ".env")
+});
+
 const express = require("express");
+
+const connectDB = require("./config/database");
 
 const metricsRoutes = require("./routes/metrics.routes");
 const devicesRoutes = require("./routes/devices.routes");
+const authRoutes = require("./routes/auth.routes");
 
 const app = express();
 
@@ -15,24 +25,24 @@ app.use(express.json({ limit: "1mb" }));
 
 // Home route
 app.get("/", (req, res) => {
-
     res.status(200).json({
         message: "Welcome to SysPulse Backend",
         status: "Running"
     });
-
 });
 
 
 // Health check
 app.get("/health", (req, res) => {
-
     res.status(200).json({
         success: true,
         message: "SysPulse server is healthy"
     });
-
 });
+
+
+// Authentication APIs
+app.use("/api/v1/auth", authRoutes);
 
 
 // Metrics APIs
@@ -45,12 +55,10 @@ app.use("/api/v1/devices", devicesRoutes);
 
 // Handle unknown routes
 app.use((req, res) => {
-
     res.status(404).json({
         success: false,
         message: "Route not found"
     });
-
 });
 
 
@@ -58,12 +66,10 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
 
     if (err instanceof SyntaxError && err.status === 400) {
-
         return res.status(400).json({
             success: false,
             message: "Invalid JSON request"
         });
-
     }
 
     console.error(err);
@@ -72,23 +78,30 @@ app.use((err, req, res, next) => {
         success: false,
         message: "Internal server error"
     });
-
 });
 
 
-// Start server
-app.listen(PORT, "127.0.0.1", () => {
+// Connect database first, then start server
+const startServer = async () => {
 
-    console.log("--------------------------------");
-    console.log("       SYSPULSE BACKEND");
-    console.log("--------------------------------");
+    await connectDB();
 
-    console.log(`Server running at http://127.0.0.1:${PORT}`);
+    app.listen(PORT, "127.0.0.1", () => {
 
-    console.log("Metrics API: /api/v1/metrics");
+        console.log("--------------------------------");
+        console.log("       SYSPULSE BACKEND");
+        console.log("--------------------------------");
 
-    console.log("Devices API: /api/v1/devices");
+        console.log(`Server running at http://127.0.0.1:${PORT}`);
 
-    console.log("Press CTRL + C to stop.");
+        console.log("MongoDB: Connected");
+        console.log("Auth API: /api/v1/auth");
+        console.log("Metrics API: /api/v1/metrics");
+        console.log("Devices API: /api/v1/devices");
 
-});
+        console.log("Press CTRL + C to stop.");
+    });
+
+};
+
+startServer();
