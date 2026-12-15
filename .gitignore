@@ -13,4 +13,4 @@ logs/
 node_modules/
 backend/data/device-keys.json
 backend/.env
-
+all-project-codes.txt

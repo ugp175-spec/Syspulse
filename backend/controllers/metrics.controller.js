@@ -1,14 +1,13 @@
 
+const Metric = require("../models/Metric");
 const { validateMetrics } = require("../validators/metrics.validator");
 
-// Temporary in-memory storage
-const metricsStore = [];
 
-const MAX_METRICS = 1000;
+// ======================================
+// RECEIVE METRICS FROM PYTHON AGENT
+// ======================================
 
-
-// Receive metrics from Python agents
-function receiveMetrics(req, res) {
+async function receiveMetrics(req, res) {
 
     const metrics = req.body;
 
@@ -21,41 +20,48 @@ function receiveMetrics(req, res) {
         });
     }
 
+    // Ensure authenticated device matches the payload
+    if (req.deviceId !== metrics.device.device_id) {
+        return res.status(401).json({
+            success: false,
+            message: "Device identity mismatch"
+        });
+    }
+
     const record = {
         ...metrics,
-        received_at: new Date().toISOString()
+        received_at: new Date()
     };
 
-    metricsStore.push(record);
-
-    // Keep only the latest 1000 records
-    if (metricsStore.length > MAX_METRICS) {
-        metricsStore.shift();
-    }
+    // Save metric in MongoDB
+    const savedMetric = await Metric.create(record);
 
     return res.status(201).json({
         success: true,
-        message: "Metrics received successfully",
-        device_id: metrics.device.device_id,
-        total_records: metricsStore.length
+        message: "Metrics saved successfully",
+        device_id: savedMetric.device.device_id,
+        metric_id: savedMetric._id
     });
 }
 
 
-// Get the latest metric across all devices
-function getLatestMetrics(req, res) {
+// ======================================
+// GET LATEST METRICS
+// ======================================
+
+async function getLatestMetrics(req, res) {
 
     const deviceId = req.query.device_id;
 
-    let filteredMetrics = metricsStore;
+    const filter = deviceId
+        ? { "device.device_id": deviceId }
+        : {};
 
-    if (deviceId) {
-        filteredMetrics = metricsStore.filter(
-            metric => metric.device.device_id === deviceId
-        );
-    }
+    const latestMetric = await Metric.findOne(filter)
+        .sort({ received_at: -1 })
+        .lean();
 
-    if (filteredMetrics.length === 0) {
+    if (!latestMetric) {
         return res.status(404).json({
             success: false,
             message: "No metrics found"
@@ -64,126 +70,159 @@ function getLatestMetrics(req, res) {
 
     return res.status(200).json({
         success: true,
-        data: filteredMetrics[filteredMetrics.length - 1]
+        data: latestMetric
     });
 }
 
 
-// Count all stored metric records
-function getMetricsCount(req, res) {
+// ======================================
+// GET TOTAL METRIC COUNT
+// ======================================
+
+async function getMetricsCount(req, res) {
+
+    const totalRecords = await Metric.countDocuments();
 
     return res.status(200).json({
         success: true,
-        total_records: metricsStore.length
+        total_records: totalRecords
     });
 }
 
 
-// Get all unique devices
-function getDevices(req, res) {
+// ======================================
+// GET ALL UNIQUE DEVICES
+// ======================================
 
-    const devicesMap = new Map();
+async function getDevices(req, res) {
 
-    for (const metric of metricsStore) {
+    const devicesData = await Metric.aggregate([
 
-        const deviceId = metric.device.device_id;
+        {
+            $sort: {
+                received_at: 1
+            }
+        },
 
-        const receivedAt = metric.received_at;
+        {
+            $group: {
+                _id: "$device.device_id",
 
-        if (!devicesMap.has(deviceId)) {
+                device: {
+                    $last: "$device"
+                },
 
-            devicesMap.set(deviceId, {
-                device: metric.device,
-                first_seen_in_memory: receivedAt,
-                last_seen: receivedAt,
-                records_in_memory: 1
-            });
+                first_seen: {
+                    $first: "$received_at"
+                },
 
-        } else {
+                last_seen: {
+                    $last: "$received_at"
+                },
 
-            const existingDevice = devicesMap.get(deviceId);
+                records_in_database: {
+                    $sum: 1
+                }
+            }
+        },
 
-            existingDevice.records_in_memory++;
-
-            existingDevice.last_seen = receivedAt;
-
-            existingDevice.device = metric.device;
+        {
+            $sort: {
+                last_seen: -1
+            }
         }
-    }
 
-    const devices = Array.from(devicesMap.values()).map(item => {
+    ]);
+
+    const devices = devicesData.map(item => {
 
         const elapsedSeconds =
-            (Date.now() - Date.parse(item.last_seen)) / 1000;
+            (Date.now() - new Date(item.last_seen).getTime()) / 1000;
 
         return {
-            ...item,
+            device: item.device,
+            first_seen: item.first_seen,
+            last_seen: item.last_seen,
+            records_in_database: item.records_in_database,
+
             reporting_status:
                 elapsedSeconds <= 15 ? "recent" : "stale"
         };
-
     });
-
-    devices.sort(
-        (a, b) =>
-            Date.parse(b.last_seen) - Date.parse(a.last_seen)
-    );
 
     return res.status(200).json({
         success: true,
         total_devices: devices.length,
-        devices: devices
+        devices
     });
 }
 
 
-// Get information about one device
-function getDeviceById(req, res) {
+// ======================================
+// GET ONE DEVICE
+// ======================================
+
+async function getDeviceById(req, res) {
 
     const deviceId = req.params.deviceId;
 
-    const deviceMetrics = metricsStore.filter(
-        metric => metric.device.device_id === deviceId
-    );
+    const filter = {
+        "device.device_id": deviceId
+    };
 
-    if (deviceMetrics.length === 0) {
+    const [latestMetric, firstMetric, totalRecords] =
+        await Promise.all([
+
+            Metric.findOne(filter)
+                .sort({ received_at: -1 })
+                .lean(),
+
+            Metric.findOne(filter)
+                .sort({ received_at: 1 })
+                .lean(),
+
+            Metric.countDocuments(filter)
+
+        ]);
+
+    if (!latestMetric) {
         return res.status(404).json({
             success: false,
             message: "Device not found"
         });
     }
 
-    const latestMetric =
-        deviceMetrics[deviceMetrics.length - 1];
-
-    const firstMetric = deviceMetrics[0];
-
     return res.status(200).json({
         success: true,
 
         device: latestMetric.device,
 
-        first_seen_in_memory: firstMetric.received_at,
+        first_seen: firstMetric.received_at,
 
         last_seen: latestMetric.received_at,
 
-        records_in_memory: deviceMetrics.length,
+        records_in_database: totalRecords,
 
         latest_metrics: latestMetric
     });
 }
 
 
-// Get latest metric for one device
-function getDeviceLatestMetrics(req, res) {
+// ======================================
+// GET LATEST METRICS OF ONE DEVICE
+// ======================================
+
+async function getDeviceLatestMetrics(req, res) {
 
     const deviceId = req.params.deviceId;
 
-    const deviceMetrics = metricsStore.filter(
-        metric => metric.device.device_id === deviceId
-    );
+    const latestMetric = await Metric.findOne({
+        "device.device_id": deviceId
+    })
+        .sort({ received_at: -1 })
+        .lean();
 
-    if (deviceMetrics.length === 0) {
+    if (!latestMetric) {
         return res.status(404).json({
             success: false,
             message: "No metrics found for this device"
@@ -192,13 +231,16 @@ function getDeviceLatestMetrics(req, res) {
 
     return res.status(200).json({
         success: true,
-        data: deviceMetrics[deviceMetrics.length - 1]
+        data: latestMetric
     });
 }
 
 
-// Get metric history for one device
-function getDeviceMetrics(req, res) {
+// ======================================
+// GET DEVICE METRIC HISTORY
+// ======================================
+
+async function getDeviceMetrics(req, res) {
 
     const deviceId = req.params.deviceId;
 
@@ -218,18 +260,24 @@ function getDeviceMetrics(req, res) {
         });
     }
 
-    const deviceMetrics = metricsStore.filter(
-        metric => metric.device.device_id === deviceId
-    );
+    const filter = {
+        "device.device_id": deviceId
+    };
 
-    if (deviceMetrics.length === 0) {
+    const history = await Metric.find(filter)
+        .sort({ received_at: -1 })
+        .limit(requestedLimit)
+        .lean();
+
+    if (history.length === 0) {
         return res.status(404).json({
             success: false,
             message: "No metrics found for this device"
         });
     }
 
-    const history = deviceMetrics.slice(-requestedLimit);
+    // Return oldest to newest, as before
+    history.reverse();
 
     return res.status(200).json({
         success: true,
