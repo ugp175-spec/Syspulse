@@ -86,13 +86,14 @@ const startServer = async () => {
 
     await connectDB();
 
-    app.listen(PORT, "127.0.0.1", () => {
+    app.listen(PORT, "0.0.0.0", () => {
 
         console.log("--------------------------------");
         console.log("       SYSPULSE BACKEND");
         console.log("--------------------------------");
 
-        console.log(`Server running at http://127.0.0.1:${PORT}`);
+        console.log(`Server listening on port ${PORT}`);
+        console.log("Network access: enabled");
 
         console.log("MongoDB: Connected");
         console.log("Auth API: /api/v1/auth");

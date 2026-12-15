@@ -14,3 +14,5 @@ node_modules/
 backend/data/device-keys.json
 backend/.env
 all-project-codes.txt
+device_b_agent/monitoring/device.json
+device_b_agent/monitoring/metrics.jsonl

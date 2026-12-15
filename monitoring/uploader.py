@@ -13,7 +13,10 @@ ENV_FILE = os.path.join(BASE_DIR, ".env")
 load_dotenv(ENV_FILE)
 
 
-API_URL = "http://127.0.0.1:8000/api/v1/metrics"
+API_URL = os.getenv(
+    "SYSPULSE_API_URL",
+    "http://127.0.0.1:8000/api/v1/metrics"
+)
 
 API_KEY = os.getenv("SYSPULSE_API_KEY")
 
