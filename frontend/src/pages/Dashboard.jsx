@@ -2,13 +2,31 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
 import api from "../services/api";
+import PerformanceCharts from "../components/PerformanceCharts";
 import "./Dashboard.css";
+import AlertCenter from "../components/AlertCenter";
 
 function formatPercent(value) {
+    if (value === null || value === undefined || value === "") {
+        return "--";
+    }
+
     const number = Number(value);
 
     return Number.isFinite(number)
         ? `${number.toFixed(1)}%`
+        : "--";
+}
+
+function formatMbps(value) {
+    if (value === null || value === undefined || value === "") {
+        return "--";
+    }
+
+    const number = Number(value);
+
+    return Number.isFinite(number)
+        ? `${number.toFixed(2)} Mbps`
         : "--";
 }
 
@@ -44,34 +62,43 @@ function MetricCard({ title, value, description }) {
 function Dashboard() {
     const { logout } = useAuth();
 
+    // Device state
     const [devices, setDevices] = useState([]);
     const [selectedDeviceId, setSelectedDeviceId] = useState("");
 
+    // Latest metrics state
     const [metrics, setMetrics] = useState(null);
     const [loadingDevices, setLoadingDevices] = useState(true);
     const [loadingMetrics, setLoadingMetrics] = useState(false);
 
+    // Historical metrics state
+    const [history, setHistory] = useState([]);
+    const [historyError, setHistoryError] = useState("");
+
+    // General UI state
     const [error, setError] = useState("");
     const [metricsError, setMetricsError] = useState("");
     const [lastUpdated, setLastUpdated] = useState(null);
 
-    // Fetch all devices owned by the logged-in user
+    // ======================================
+    // FETCH ALL USER DEVICES
+    // ======================================
+
     const fetchDevices = useCallback(async () => {
         try {
             const response = await api.get("/devices");
 
             const deviceList = response.data.devices || [];
 
-            setError("");
             setDevices(deviceList);
+            setError("");
 
             setSelectedDeviceId((currentId) => {
-                if (
-                    currentId &&
-                    deviceList.some(
-                        (item) => item.device.device_id === currentId
-                    )
-                ) {
+                const currentDeviceExists = deviceList.some(
+                    (item) => item.device.device_id === currentId
+                );
+
+                if (currentId && currentDeviceExists) {
                     return currentId;
                 }
 
@@ -89,24 +116,26 @@ function Dashboard() {
         }
     }, []);
 
-    // Fetch latest metrics for the selected device
-    const fetchMetrics = useCallback(async (signal) => {
+    // ======================================
+    // FETCH LATEST DEVICE METRICS
+    // ======================================
+
+    const fetchMetrics = useCallback(async () => {
+        if (!selectedDeviceId) {
+            return;
+        }
+
         try {
+            setLoadingMetrics(true);
+
             const response = await api.get(
-                `/devices/${encodeURIComponent(selectedDeviceId)}/metrics/latest`,
-                { signal }
+                `/devices/${encodeURIComponent(selectedDeviceId)}/metrics/latest`
             );
-
-            if (signal?.aborted) return;
-
-            
 
             setMetrics(response.data.data);
             setMetricsError("");
             setLastUpdated(new Date());
         } catch (err) {
-            if (signal?.aborted) return;
-
             console.error("Metrics fetch error:", err);
 
             setMetrics(null);
@@ -116,62 +145,140 @@ function Dashboard() {
                 "Unable to load metrics for this device."
             );
         } finally {
-            if (!signal?.aborted) {
-                setLoadingMetrics(false);
-            }
+            setLoadingMetrics(false);
         }
     }, [selectedDeviceId]);
 
-    // Load devices when dashboard opens
+    // ======================================
+    // FETCH HISTORICAL METRICS
+    // ======================================
+
+    const fetchHistory = useCallback(async () => {
+        if (!selectedDeviceId) {
+            return;
+        }
+
+        try {
+            const response = await api.get(
+                `/devices/${encodeURIComponent(selectedDeviceId)}/metrics?limit=50`
+            );
+
+            const historyData = response.data.data;
+
+            setHistory(
+                Array.isArray(historyData)
+                    ? historyData
+                    : []
+            );
+
+            setHistoryError("");
+        } catch (err) {
+            console.error("History fetch error:", err);
+
+            if (err.response?.status === 404) {
+                setHistory([]);
+                setHistoryError("");
+                return;
+            }
+
+            setHistoryError(
+                err.response?.data?.message ||
+                "Unable to load historical metrics."
+            );
+        }
+    }, [selectedDeviceId]);
+
+    // ======================================
+    // LOAD DEVICES WHEN DASHBOARD OPENS
+    // ======================================
+
     useEffect(() => {
         fetchDevices();
     }, [fetchDevices]);
 
-    // Load and refresh metrics every 5 seconds
+    // ======================================
+    // REFRESH LATEST METRICS EVERY 5 SECONDS
+    // ======================================
+
     useEffect(() => {
         if (!selectedDeviceId) {
             return undefined;
         }
 
-        const controller = new AbortController();
-
-        fetchMetrics(controller.signal);
+        fetchMetrics();
 
         const intervalId = setInterval(() => {
-            fetchMetrics(controller.signal);
+            fetchMetrics();
         }, 5000);
 
         return () => {
-            controller.abort();
             clearInterval(intervalId);
         };
     }, [selectedDeviceId, fetchMetrics]);
 
-    // Find the selected device
+    // ======================================
+    // REFRESH HISTORY EVERY 5 SECONDS
+    // ======================================
+
+    useEffect(() => {
+        if (!selectedDeviceId) {
+            return undefined;
+        }
+
+        fetchHistory();
+
+        const intervalId = setInterval(() => {
+            fetchHistory();
+        }, 5000);
+
+        return () => {
+            clearInterval(intervalId);
+        };
+    }, [selectedDeviceId, fetchHistory]);
+
+    // ======================================
+    // SELECTED DEVICE INFORMATION
+    // ======================================
+
     const selectedDevice = devices.find(
         (item) => item.device.device_id === selectedDeviceId
     );
 
-    // Ensure metrics belong to the currently selected device
-    const currentMetrics =
-        metrics?.device?.device_id === selectedDeviceId
-            ? metrics
-            : null;
+    // ======================================
+    // EXTRACT LATEST METRIC VALUES
+    // ======================================
 
-    // Extract metric values
-    const cpuValue = currentMetrics?.cpu?.overall_usage_percent;
-    const memoryValue = currentMetrics?.memory?.usage_percent;
-    const os = currentMetrics?.os?.operating_system || "Unknown OS";
-    const diskValue = getDiskUsage(currentMetrics?.disks);
+    const cpuValue = metrics?.cpu?.overall_usage_percent;
 
-    const network = currentMetrics?.network || {};
+    const memoryValue = metrics?.memory?.usage_percent;
+
+    const diskValue = getDiskUsage(metrics?.disks);
+
+    const network = metrics?.network || {};
+
     const uploadValue = network.upload_mbps;
+
     const downloadValue = network.download_mbps;
+
+    // ======================================
+    // MANUAL REFRESH
+    // ======================================
+
+    const handleRefresh = () => {
+        fetchDevices();
+        fetchMetrics();
+        fetchHistory();
+    };
+
+    // ======================================
+    // DASHBOARD UI
+    // ======================================
 
     return (
         <div className="dashboard-layout">
 
-            {/* Sidebar */}
+            {/* SIDEBAR */}
+
             <aside className="dashboard-sidebar">
 
                 <div className="dashboard-logo">
@@ -180,42 +287,53 @@ function Dashboard() {
                 </div>
 
                 <div className="sidebar-section">
-                    <p className="sidebar-label">WORKSPACE</p>
+
+                    <p className="sidebar-label">
+                        WORKSPACE
+                    </p>
 
                     <div className="sidebar-link active">
-                        <span>▪</span>
+                        <span>[=]</span>
                         Overview
                     </div>
 
                     <div className="sidebar-link">
-                        <span>▣</span>
+                        <span>[PC]</span>
                         My Devices
                     </div>
 
                     <div className="sidebar-link">
-                        <span>◷</span>
+                        <span>[~]</span>
                         Monitoring
                     </div>
+
                 </div>
 
                 <div className="sidebar-bottom">
+
                     <p>System Monitoring Platform</p>
 
                     <button
                         className="logout-button"
                         onClick={logout}
                     >
-                        ↪ Sign out
+                        Sign out
                     </button>
+
                 </div>
 
             </aside>
 
-            {/* Main content */}
+            {/* MAIN DASHBOARD CONTENT */}
+
             <main className="dashboard-main">
 
+                {/* HEADER */}
+
                 <header className="dashboard-header">
+
                     <div>
+
                         <p className="dashboard-eyebrow">
                             SYSTEM OVERVIEW
                         </p>
@@ -225,29 +343,24 @@ function Dashboard() {
                         <p className="dashboard-subtitle">
                             Monitor your connected systems in real time.
                         </p>
+
                     </div>
 
                     <button
                         className="refresh-button"
-                        onClick={() => {
-                            setLoadingDevices(true);
-                            setLoadingMetrics(Boolean(selectedDeviceId));
-
-                            fetchDevices();
-
-                            if (selectedDeviceId) {
-                                fetchMetrics();
-                            }
-                        }}
+                        onClick={handleRefresh}
                     >
-                        ↻ Refresh
+                        Refresh
                     </button>
+
                 </header>
 
-                {/* Device summary */}
+                {/* SUMMARY CARDS */}
+
                 <section className="summary-grid">
 
                     <div className="summary-card">
+
                         <p>Total devices</p>
 
                         <h2>
@@ -257,75 +370,100 @@ function Dashboard() {
                         <span>
                             Devices registered to your account
                         </span>
+
                     </div>
 
                     <div className="summary-card">
+
                         <p>Recently reporting</p>
 
                         <h2>
-                            {devices.filter(
-                                (item) =>
-                                    item.reporting_status === "recent"
-                            ).length}
+                            {
+                                devices.filter(
+                                    (item) =>
+                                        item.reporting_status === "recent"
+                                ).length
+                            }
                         </h2>
 
                         <span>
                             Reported within the last 15 seconds
                         </span>
+
                     </div>
 
                     <div className="summary-card">
+
                         <p>Metric records</p>
 
                         <h2>
-                            {devices.reduce(
-                                (total, item) =>
-                                    total + (item.records_in_database || 0),
-                                0
-                            )}
+                            {
+                                devices.reduce(
+                                    (total, item) =>
+                                        total +
+                                        (item.records_in_database || 0),
+                                    0
+                                )
+                            }
                         </h2>
 
                         <span>
                             Stored monitoring records
                         </span>
+
                     </div>
 
                 </section>
 
-                {/* Device selection */}
+                {/* DEVICE SELECTION */}
+
                 <section className="dashboard-panel">
 
                     <div className="panel-heading">
+
                         <div>
+
                             <h2>Your devices</h2>
 
                             <p>
                                 Select a device to inspect its metrics.
                             </p>
+
                         </div>
+
                     </div>
 
                     {loadingDevices ? (
+
                         <p className="dashboard-message">
                             Loading your devices...
                         </p>
+
                     ) : error ? (
+
                         <p className="dashboard-error">
                             {error}
                         </p>
+
                     ) : devices.length === 0 ? (
+
                         <div className="empty-state">
+
                             <h3>No devices registered</h3>
 
                             <p>
                                 Claim a device using its device ID and API
                                 key to start monitoring it.
                             </p>
+
                         </div>
+
                     ) : (
+
                         <div className="device-list">
 
                             {devices.map((item) => (
+
                                 <button
                                     key={item.device.device_id}
                                     className={`device-item ${
@@ -334,30 +472,31 @@ function Dashboard() {
                                             ? "selected"
                                             : ""
                                     }`}
-                                    onClick={() => {
-                                        setLoadingMetrics(true);
-                                        setMetricsError("");
-                                        setLastUpdated(null);
-
+                                    onClick={() =>
                                         setSelectedDeviceId(
                                             item.device.device_id
-                                        );
-                                    }}
+                                        )
+                                    }
                                 >
+
                                     <span className="device-icon">
-                                        ▣
+                                        PC
                                     </span>
 
                                     <span className="device-info">
+
                                         <strong>
-                                            {item.device.name ||
+                                            {
+                                                item.device.name ||
                                                 item.device.hostname ||
-                                                "Unnamed device"}
+                                                "Unnamed device"
+                                            }
                                         </strong>
 
                                         <small>
                                             {item.device.os || "Unknown OS"}
                                         </small>
+
                                     </span>
 
                                     <span
@@ -371,51 +510,76 @@ function Dashboard() {
                                     <span className="device-status">
                                         {item.reporting_status}
                                     </span>
+
                                 </button>
+
                             ))}
 
                         </div>
+
                     )}
 
                 </section>
 
-                {/* Selected device metrics */}
+                {/* ALERT CENTER */}
+
+                <AlertCenter />
+
+                {/* SELECTED DEVICE PERFORMANCE */}
+
                 {selectedDevice && (
+
                     <section className="dashboard-panel metrics-section">
 
                         <div className="panel-heading">
+
                             <div>
+
                                 <h2>System performance</h2>
 
                                 <p>
-                                    {selectedDevice.device.name ||
-                                        selectedDevice.device.hostname}
+                                    {
+                                        selectedDevice.device.name ||
+                                        selectedDevice.device.hostname
+                                    }
                                 </p>
+
                             </div>
 
                             <span className="live-label">
                                 <span />
-                                AUTO REFRESH · 5 SEC
+                                AUTO REFRESH - 5 SEC
                             </span>
+
                         </div>
 
-                        {loadingMetrics && !currentMetrics ? (
+                        {loadingMetrics && !metrics ? (
+
                             <p className="dashboard-message">
                                 Loading system metrics...
                             </p>
+
                         ) : metricsError ? (
+
                             <div className="empty-state">
+
                                 <h3>No metrics available</h3>
 
                                 <p>{metricsError}</p>
 
                                 <p>
-                                    Check that the Python monitoring agent is
-                                    running and reporting to the backend.
+                                    Check that the Python monitoring agent
+                                    is running and reporting to the backend.
                                 </p>
+
                             </div>
-                        ) : currentMetrics ? (
+
+                        ) : metrics ? (
+
                             <>
+
+                                {/* LATEST METRIC CARDS */}
+
                                 <div className="metrics-grid">
 
                                     <MetricCard
@@ -438,35 +602,58 @@ function Dashboard() {
 
                                     <MetricCard
                                         title="NETWORK DOWNLOAD"
-                                        value={
-                                            Number.isFinite(Number(downloadValue))
-                                                ? `${Number(downloadValue).toFixed(2)} Mbps`
-                                                : "--"
-                                        }
-                                        description={
-                                            Number.isFinite(Number(uploadValue))
-                                                ? `Upload: ${Number(uploadValue).toFixed(2)} Mbps`
-                                                : "Download throughput"
-                                        }
+                                        value={formatMbps(downloadValue)}
+                                        description={`Upload: ${formatMbps(uploadValue)}`}
                                     />
 
                                 </div>
 
+                                {/* LAST UPDATED */}
+
                                 <div className="metrics-footer">
+
                                     Last updated:{" "}
+
                                     {lastUpdated?.toLocaleTimeString() || "--"}
+
                                 </div>
+
                             </>
+
                         ) : (
+
                             <p className="dashboard-message">
                                 Waiting for the first metrics report...
                             </p>
+
                         )}
 
                     </section>
+
+                )}
+
+                {/* HISTORICAL PERFORMANCE CHARTS */}
+
+                {selectedDevice && (
+
+                    <section className="dashboard-panel">
+
+                        {historyError && (
+
+                            <p className="dashboard-error">
+                                {historyError}
+                            </p>
+
+                        )}
+
+                        <PerformanceCharts history={history} />
+
+                    </section>
+
                 )}
 
             </main>
+
         </div>
     );
 }

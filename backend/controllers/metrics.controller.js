@@ -2,6 +2,10 @@
 const Metric = require("../models/Metric");
 const Device = require("../models/Device");
 const { validateMetrics } = require("../validators/metrics.validator");
+const { processMetricAlerts } = require("../services/alert.service");
+const {
+    resolveDeviceOfflineAlert
+} = require("../services/offline-alert.service");
 
 // ======================================
 // RECEIVE METRICS FROM PYTHON AGENT
@@ -36,27 +40,25 @@ async function receiveMetrics(req, res) {
     // Save metric in MongoDB
     const savedMetric = await Metric.create(record);
 
-    // Update registered device information from the latest agent report
+    // Process CPU, memory and disk alerts
+    await processMetricAlerts(req.deviceId, savedMetric);
+
+    // Update registered device information
     await Device.findOneAndUpdate(
-            { deviceId: req.deviceId },
-            {
-                $set: {
-                 hostname: savedMetric.device.hostname || "",
-                    os:
+        { deviceId: req.deviceId },
+        {
+            $set: {
+                hostname: savedMetric.device.hostname || "",
+                os:
                     savedMetric.device.operating_system ||
                     savedMetric.device.os ||
                     "",
-                    lastSeen: savedMetric.received_at
+                lastSeen: savedMetric.received_at
             }
         }
     );
 
-
-    // Update last-seen time for an already claimed device
-    await Device.updateOne(
-    { deviceId: req.deviceId },
-    { $set: { lastSeen: record.received_at } }
-    );
+    await resolveDeviceOfflineAlert(req.deviceId);
 
     return res.status(201).json({
         success: true,
@@ -71,8 +73,8 @@ async function receiveMetrics(req, res) {
 // GET LATEST METRICS
 // ======================================
 
-
 async function getLatestMetrics(req, res) {
+
     const deviceId = req.query.device_id;
 
     const ownedDevices = await Device.find({
@@ -117,13 +119,12 @@ async function getLatestMetrics(req, res) {
 }
 
 
-
 // ======================================
 // GET TOTAL METRIC COUNT
 // ======================================
 
-
 async function getMetricsCount(req, res) {
+
     const ownedDevices = await Device.find({
         owner: req.userId
     }).select("deviceId").lean();
@@ -143,13 +144,12 @@ async function getMetricsCount(req, res) {
 }
 
 
-
 // ======================================
 // GET ALL UNIQUE DEVICES
 // ======================================
 
-
 async function getDevices(req, res) {
+
     const ownedDevices = await Device.find({
         owner: req.userId
     }).lean();
@@ -172,19 +172,15 @@ async function getDevices(req, res) {
             {
                 $group: {
                     _id: "$device.device_id",
-
                     device: {
                         $last: "$device"
                     },
-
                     first_seen: {
                         $first: "$received_at"
                     },
-
                     last_seen: {
                         $last: "$received_at"
                     },
-
                     records_in_database: {
                         $sum: 1
                     }
@@ -197,6 +193,7 @@ async function getDevices(req, res) {
     );
 
     const devices = ownedDevices.map(ownedDevice => {
+
         const metrics = metricsMap.get(ownedDevice.deviceId);
 
         const lastSeen = metrics?.last_seen ||
@@ -237,7 +234,6 @@ async function getDevices(req, res) {
 }
 
 
-
 // ======================================
 // GET ONE DEVICE
 // ======================================
@@ -274,15 +270,10 @@ async function getDeviceById(req, res) {
 
     return res.status(200).json({
         success: true,
-
         device: latestMetric.device,
-
         first_seen: firstMetric.received_at,
-
         last_seen: latestMetric.received_at,
-
         records_in_database: totalRecords,
-
         latest_metrics: latestMetric
     });
 }
@@ -356,7 +347,6 @@ async function getDeviceMetrics(req, res) {
         });
     }
 
-    // Return oldest to newest, as before
     history.reverse();
 
     return res.status(200).json({
@@ -367,6 +357,10 @@ async function getDeviceMetrics(req, res) {
     });
 }
 
+
+// ======================================
+// EXPORT CONTROLLERS
+// ======================================
 
 module.exports = {
     receiveMetrics,

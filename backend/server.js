@@ -6,6 +6,10 @@ require("dotenv").config({
     path: path.join(__dirname, ".env")
 });
 
+const {
+    checkOfflineDevices
+} = require("./services/offline-alert.service");
+
 const express = require("express");
 
 const connectDB = require("./config/database");
@@ -13,6 +17,7 @@ const connectDB = require("./config/database");
 const metricsRoutes = require("./routes/metrics.routes");
 const devicesRoutes = require("./routes/devices.routes");
 const authRoutes = require("./routes/auth.routes");
+const alertsRoutes = require("./routes/alerts.routes");
 
 const app = express();
 
@@ -57,6 +62,7 @@ app.use("/api/v1/metrics", metricsRoutes);
 
 // Device APIs
 app.use("/api/v1/devices", devicesRoutes);
+app.use("/api/v1/alerts", alertsRoutes);
 
 
 // Handle unknown routes
@@ -91,6 +97,23 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
 
     await connectDB();
+
+    setInterval(() => {
+        checkOfflineDevices().catch((error) => {
+            console.error(
+                "Offline device checker failed:",
+                error.message
+            );
+        });
+    }, 10000);
+
+    // Perform the first check immediately
+    checkOfflineDevices().catch((error) => {
+        console.error(
+            "Initial offline device check failed:",
+            error.message
+        );
+    });
 
     app.listen(PORT, "0.0.0.0", () => {
 
