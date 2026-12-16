@@ -1,7 +1,7 @@
 
 const Metric = require("../models/Metric");
+const Device = require("../models/Device");
 const { validateMetrics } = require("../validators/metrics.validator");
-
 
 // ======================================
 // RECEIVE METRICS FROM PYTHON AGENT
@@ -36,6 +36,28 @@ async function receiveMetrics(req, res) {
     // Save metric in MongoDB
     const savedMetric = await Metric.create(record);
 
+    // Update registered device information from the latest agent report
+    await Device.findOneAndUpdate(
+            { deviceId: req.deviceId },
+            {
+                $set: {
+                 hostname: savedMetric.device.hostname || "",
+                    os:
+                    savedMetric.device.operating_system ||
+                    savedMetric.device.os ||
+                    "",
+                    lastSeen: savedMetric.received_at
+            }
+        }
+    );
+
+
+    // Update last-seen time for an already claimed device
+    await Device.updateOne(
+    { deviceId: req.deviceId },
+    { $set: { lastSeen: record.received_at } }
+    );
+
     return res.status(201).json({
         success: true,
         message: "Metrics saved successfully",
@@ -49,13 +71,33 @@ async function receiveMetrics(req, res) {
 // GET LATEST METRICS
 // ======================================
 
-async function getLatestMetrics(req, res) {
 
+async function getLatestMetrics(req, res) {
     const deviceId = req.query.device_id;
+
+    const ownedDevices = await Device.find({
+        owner: req.userId
+    }).select("deviceId").lean();
+
+    const ownedIds = ownedDevices.map(device => device.deviceId);
+
+    if (deviceId && !ownedIds.includes(deviceId)) {
+        return res.status(404).json({
+            success: false,
+            message: "Device not found"
+        });
+    }
+
+    if (ownedIds.length === 0) {
+        return res.status(404).json({
+            success: false,
+            message: "No devices registered"
+        });
+    }
 
     const filter = deviceId
         ? { "device.device_id": deviceId }
-        : {};
+        : { "device.device_id": { $in: ownedIds } };
 
     const latestMetric = await Metric.findOne(filter)
         .sort({ received_at: -1 })
@@ -75,13 +117,24 @@ async function getLatestMetrics(req, res) {
 }
 
 
+
 // ======================================
 // GET TOTAL METRIC COUNT
 // ======================================
 
-async function getMetricsCount(req, res) {
 
-    const totalRecords = await Metric.countDocuments();
+async function getMetricsCount(req, res) {
+    const ownedDevices = await Device.find({
+        owner: req.userId
+    }).select("deviceId").lean();
+
+    const ownedIds = ownedDevices.map(device => device.deviceId);
+
+    const totalRecords = ownedIds.length === 0
+        ? 0
+        : await Metric.countDocuments({
+            "device.device_id": { $in: ownedIds }
+        });
 
     return res.status(200).json({
         success: true,
@@ -90,63 +143,89 @@ async function getMetricsCount(req, res) {
 }
 
 
+
 // ======================================
 // GET ALL UNIQUE DEVICES
 // ======================================
 
+
 async function getDevices(req, res) {
+    const ownedDevices = await Device.find({
+        owner: req.userId
+    }).lean();
 
-    const devicesData = await Metric.aggregate([
+    const deviceIds = ownedDevices.map(device => device.deviceId);
 
-        {
-            $sort: {
-                received_at: 1
-            }
-        },
+    const metricsData = deviceIds.length === 0
+        ? []
+        : await Metric.aggregate([
+            {
+                $match: {
+                    "device.device_id": { $in: deviceIds }
+                }
+            },
+            {
+                $sort: {
+                    received_at: 1
+                }
+            },
+            {
+                $group: {
+                    _id: "$device.device_id",
 
-        {
-            $group: {
-                _id: "$device.device_id",
+                    device: {
+                        $last: "$device"
+                    },
 
-                device: {
-                    $last: "$device"
-                },
+                    first_seen: {
+                        $first: "$received_at"
+                    },
 
-                first_seen: {
-                    $first: "$received_at"
-                },
+                    last_seen: {
+                        $last: "$received_at"
+                    },
 
-                last_seen: {
-                    $last: "$received_at"
-                },
-
-                records_in_database: {
-                    $sum: 1
+                    records_in_database: {
+                        $sum: 1
+                    }
                 }
             }
-        },
+        ]);
 
-        {
-            $sort: {
-                last_seen: -1
-            }
-        }
+    const metricsMap = new Map(
+        metricsData.map(item => [item._id, item])
+    );
 
-    ]);
+    const devices = ownedDevices.map(ownedDevice => {
+        const metrics = metricsMap.get(ownedDevice.deviceId);
 
-    const devices = devicesData.map(item => {
+        const lastSeen = metrics?.last_seen ||
+            ownedDevice.lastSeen;
 
-        const elapsedSeconds =
-            (Date.now() - new Date(item.last_seen).getTime()) / 1000;
+        const elapsedSeconds = lastSeen
+            ? (Date.now() - new Date(lastSeen).getTime()) / 1000
+            : null;
 
         return {
-            device: item.device,
-            first_seen: item.first_seen,
-            last_seen: item.last_seen,
-            records_in_database: item.records_in_database,
+            device: {
+                device_id: ownedDevice.deviceId,
+                name: ownedDevice.name,
+                hostname: ownedDevice.hostname,
+                os: ownedDevice.os
+            },
+
+            first_seen: metrics?.first_seen || null,
+            last_seen: lastSeen || null,
+
+            records_in_database:
+                metrics?.records_in_database || 0,
 
             reporting_status:
-                elapsedSeconds <= 15 ? "recent" : "stale"
+                elapsedSeconds === null
+                    ? "never reported"
+                    : elapsedSeconds <= 15
+                        ? "recent"
+                        : "stale"
         };
     });
 
@@ -156,6 +235,7 @@ async function getDevices(req, res) {
         devices
     });
 }
+
 
 
 // ======================================

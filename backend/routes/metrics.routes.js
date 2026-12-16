@@ -13,8 +13,12 @@ const {
     authenticateDevice
 } = require("../middleware/deviceAuth");
 
+const {
+    authenticateUser
+} = require("../middleware/userAuth");
 
-// Device authentication is required before accepting metrics
+
+// Python agent sends metrics using device authentication
 router.post(
     "/",
     authenticateDevice,
@@ -22,10 +26,17 @@ router.post(
 );
 
 
-// These read endpoints are retained from Day 5
-router.get("/latest", getLatestMetrics);
+// Dashboard reads metrics using user authentication
+router.get(
+    "/latest",
+    authenticateUser,
+    getLatestMetrics
+);
 
-router.get("/count", getMetricsCount);
-
+router.get(
+    "/count",
+    authenticateUser,
+    getMetricsCount
+);
 
 module.exports = router;

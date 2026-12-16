@@ -1,6 +1,6 @@
 
 const path = require("path");
-
+const cors = require("cors");
 // Load backend/.env explicitly
 require("dotenv").config({
     path: path.join(__dirname, ".env")
@@ -15,6 +15,12 @@ const devicesRoutes = require("./routes/devices.routes");
 const authRoutes = require("./routes/auth.routes");
 
 const app = express();
+
+app.use(
+    cors({
+        origin: "http://localhost:5173"
+    })
+);
 
 const PORT = process.env.PORT || 8000;
 

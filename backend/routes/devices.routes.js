@@ -4,28 +4,64 @@ const express = require("express");
 const router = express.Router();
 
 const {
+    claimDevice
+} = require("../controllers/devices.controller");
+
+const {
     getDevices,
     getDeviceById,
     getDeviceLatestMetrics,
     getDeviceMetrics
 } = require("../controllers/metrics.controller");
 
+const {
+    authenticateUser
+} = require("../middleware/userAuth");
 
-// List all devices
-router.get("/", getDevices);
+const {
+    requireDeviceOwnership
+} = require("../middleware/requireDeviceOwnership");
 
-// Get one device's information
-router.get("/:deviceId", getDeviceById);
 
-// Get the latest metrics of one device
+// Claim a device
+router.post(
+    "/claim",
+    authenticateUser,
+    claimDevice
+);
+
+
+// List devices belonging to logged-in user
+router.get(
+    "/",
+    authenticateUser,
+    getDevices
+);
+
+
+// Get one owned device
+router.get(
+    "/:deviceId",
+    authenticateUser,
+    requireDeviceOwnership,
+    getDeviceById
+);
+
+
+// Get latest metrics of an owned device
 router.get(
     "/:deviceId/metrics/latest",
+    authenticateUser,
+    requireDeviceOwnership,
     getDeviceLatestMetrics
 );
 
-// Get metric history of one device
+
+// Get metric history of an owned device
 router.get(
     "/:deviceId/metrics",
+    authenticateUser,
+    requireDeviceOwnership,
     getDeviceMetrics
 );
 
