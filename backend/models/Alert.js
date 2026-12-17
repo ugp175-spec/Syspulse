@@ -10,21 +10,35 @@ const alertSchema = new mongoose.Schema(
             index: true
         },
 
+        // Device alerts use this field.
         device: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Device",
-            required: true
+            default: null
         },
 
         deviceId: {
             type: String,
-            required: true,
-            trim: true
+            trim: true,
+            default: null
+        },
+
+        // API/server alerts use this field.
+        service: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "MonitoredService",
+            default: null
         },
 
         metricType: {
             type: String,
-            enum: ["cpu", "memory", "disk", "device_offline"],
+            enum: [
+                "cpu",
+                "memory",
+                "disk",
+                "device_offline",
+                "service_offline"
+            ],
             required: true
         },
 
@@ -81,7 +95,7 @@ const alertSchema = new mongoose.Schema(
     }
 );
 
-// Only one active alert per device and metric source.
+// One active alert per device and metric source.
 alertSchema.index(
     {
         device: 1,
@@ -91,7 +105,24 @@ alertSchema.index(
     {
         unique: true,
         partialFilterExpression: {
-            status: "active"
+            status: "active",
+            device: { $exists: true }
+        }
+    }
+);
+
+// One active alert per monitored service and alert source.
+alertSchema.index(
+    {
+        service: 1,
+        metricType: 1,
+        sourceKey: 1
+    },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: "active",
+            service: { $exists: true }
         }
     }
 );

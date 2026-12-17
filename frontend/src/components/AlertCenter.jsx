@@ -207,12 +207,19 @@ function AlertCenter() {
 
                                 <div className="alert-metadata">
 
-                                    <span>
-                                        Device:{" "}
-                                        {alert.device?.name ||
-                                            alert.device?.hostname ||
-                                            alert.deviceId}
-                                    </span>
+                                    {alert.service ? (
+                                        <span>
+                                            Service: {alert.service.name}
+                                        </span>
+                                    ) : (
+                                        <span>
+                                            Device:{" "}
+                                            {alert.device?.name ||
+                                                alert.device?.hostname ||
+                                                alert.deviceId ||
+                                                "Unknown"}
+                                        </span>
+                                    )}
 
                                     <span>
                                         Type: {alert.metricType}

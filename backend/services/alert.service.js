@@ -208,6 +208,92 @@ async function processMetricAlerts(deviceId, metrics) {
     await Promise.all(checks);
 }
 
+async function processServiceAlert(service, result) {
+
+    const sourceKey = "availability";
+
+    const existingAlert = await Alert.findOne({
+        service: service._id,
+        metricType: "service_offline",
+        sourceKey,
+        status: "active"
+    });
+
+    // ======================================
+    // SERVICE RECOVERED
+    // ======================================
+
+    if (result.status === "online") {
+
+        if (existingAlert) {
+            await Alert.findByIdAndUpdate(existingAlert._id, {
+                $set: {
+                    status: "resolved",
+                    resolvedAt: new Date(),
+                    message: `${service.name} is back online.`
+                }
+            });
+
+            console.log(
+                `[SysPulse] Recovery alert: ${service.name}`
+            );
+        }
+
+        return;
+    }
+
+    // ======================================
+    // SERVICE OFFLINE
+    // ======================================
+
+    const title = `API OFFLINE: ${service.name}`;
+
+    const message =
+        `${service.name} is unavailable. ` +
+        `HTTP status: ${result.statusCode || "N/A"}. ` +
+        `Error: ${result.error || "Server unavailable"}.`;
+
+    // Update existing alert instead of creating duplicates
+    if (existingAlert) {
+
+        await Alert.findByIdAndUpdate(existingAlert._id, {
+            $set: {
+                message,
+                lastTriggeredAt: new Date()
+            }
+        });
+
+        return;
+    }
+
+    // Create a new alert
+    try {
+
+        await Alert.create({
+            user: service.owner,
+            service: service._id,
+            metricType: "service_offline",
+            sourceKey,
+            severity: "critical",
+            title,
+            message
+        });
+
+        console.log(
+            `[SysPulse] API outage alert created: ${service.name}`
+        );
+
+    } catch (error) {
+
+        // Handle simultaneous checks creating the same alert
+        if (error.code !== 11000) {
+            throw error;
+        }
+    }
+}
+
+
 module.exports = {
-    processMetricAlerts
+    processMetricAlerts,
+    processServiceAlert
 };

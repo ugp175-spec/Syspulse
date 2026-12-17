@@ -6,6 +6,11 @@ require("dotenv").config({
     path: path.join(__dirname, ".env")
 });
 
+const monitoredServicesRoutes = require("./routes/monitoredServices.routes");
+const {
+    startServiceScheduler
+} = require("./services/service-scheduler.service");
+
 const {
     checkOfflineDevices
 } = require("./services/offline-alert.service");
@@ -63,6 +68,7 @@ app.use("/api/v1/metrics", metricsRoutes);
 // Device APIs
 app.use("/api/v1/devices", devicesRoutes);
 app.use("/api/v1/alerts", alertsRoutes);
+app.use("/api/v1/monitored-services", monitoredServicesRoutes);
 
 
 // Handle unknown routes
@@ -97,6 +103,7 @@ app.use((err, req, res, next) => {
 const startServer = async () => {
 
     await connectDB();
+    startServiceScheduler();
 
     setInterval(() => {
         checkOfflineDevices().catch((error) => {

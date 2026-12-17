@@ -7,7 +7,6 @@ const Alert = require("../models/Alert");
 // ======================================
 
 async function getAlerts(req, res) {
-
     const { status, severity, deviceId } = req.query;
 
     const filter = {
@@ -60,6 +59,7 @@ async function getAlerts(req, res) {
         .sort({ createdAt: -1 })
         .limit(requestedLimit)
         .populate("device", "name hostname os")
+        .populate("service", "name url status")
         .lean();
 
     return res.status(200).json({
@@ -75,7 +75,6 @@ async function getAlerts(req, res) {
 // ======================================
 
 async function getAlertSummary(req, res) {
-
     const summary = await Alert.aggregate([
         {
             $match: {
@@ -101,6 +100,7 @@ async function getAlertSummary(req, res) {
 
     summary.forEach(item => {
         result[item._id] = item.count;
+        result.active += item.count;
     });
 
     return res.status(200).json({
@@ -115,7 +115,6 @@ async function getAlertSummary(req, res) {
 // ======================================
 
 async function resolveAlert(req, res) {
-
     const { alertId } = req.params;
 
     if (!mongoose.Types.ObjectId.isValid(alertId)) {
@@ -140,7 +139,10 @@ async function resolveAlert(req, res) {
         {
             new: true
         }
-    ).lean();
+    )
+        .populate("device", "name hostname os")
+        .populate("service", "name url status")
+        .lean();
 
     if (!alert) {
         return res.status(404).json({
