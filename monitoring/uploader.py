@@ -54,12 +54,10 @@ def send_metrics(metrics):
             API_URL,
             json=metrics,
             headers=headers,
-            timeout=2
+            timeout=5
         )
 
         response.raise_for_status()
-
-        result = response.json()
 
         logger.info(
             "Metrics uploaded successfully for device %s",
@@ -70,13 +68,42 @@ def send_metrics(metrics):
 
         return True
 
+    except requests.exceptions.HTTPError as error:
+
+        response = error.response
+
+        status_code = (
+            response.status_code
+            if response is not None
+            else "Unknown"
+        )
+
+        response_text = (
+            response.text[:1000]
+            if response is not None
+            else str(error)
+        )
+
+        logger.error(
+            "Metrics upload failed. Status: %s, Response: %s",
+            status_code,
+            response_text
+        )
+
+        print("Upload rejected. Status:", status_code)
+
+        if response is not None:
+            print("Response:", response_text)
+
+        return False
+
     except requests.exceptions.RequestException as error:
 
         logger.error(
-            "Metrics upload failed: %s",
+            "Metrics upload connection failed: %s",
             error
         )
 
-        print("Backend unavailable or request rejected.")
+        print("Upload connection error:", str(error))
 
         return False

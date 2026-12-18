@@ -3,8 +3,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/useAuth";
 import api from "../services/api";
 import PerformanceCharts from "../components/PerformanceCharts";
-import "./Dashboard.css";
+import ProcessAnalytics from "../components/ProcessAnalytics";
 import AlertCenter from "../components/AlertCenter";
+import "./Dashboard.css";
+import ResourceCapacity from "../components/ResourceCapacity";
 
 function formatPercent(value) {
     if (value === null || value === undefined || value === "") {
@@ -74,6 +76,10 @@ function Dashboard() {
     // Historical metrics state
     const [history, setHistory] = useState([]);
     const [historyError, setHistoryError] = useState("");
+
+    // Long-term disk history state
+    const [diskHistory, setDiskHistory] = useState([]);
+    const [diskHistoryError, setDiskHistoryError] = useState("");
 
     // General UI state
     const [error, setError] = useState("");
@@ -189,6 +195,37 @@ function Dashboard() {
     }, [selectedDeviceId]);
 
     // ======================================
+    // FETCH ONE HOUR OF DISK HISTORY
+    // ======================================
+
+    const fetchDiskHistory = useCallback(async () => {
+        if (!selectedDeviceId) {
+            return;
+        }
+
+        try {
+            const response = await api.get(
+                `/devices/${encodeURIComponent(selectedDeviceId)}/disk-history`
+            );
+
+            const historyData = response.data.data;
+
+            setDiskHistory(
+                Array.isArray(historyData) ? historyData : []
+            );
+
+            setDiskHistoryError("");
+        } catch (err) {
+            console.error("Disk history fetch error:", err);
+
+            setDiskHistoryError(
+                err.response?.data?.message ||
+                "Unable to load disk history."
+            );
+        }
+    }, [selectedDeviceId]);
+
+    // ======================================
     // LOAD DEVICES WHEN DASHBOARD OPENS
     // ======================================
 
@@ -202,6 +239,7 @@ function Dashboard() {
 
     useEffect(() => {
         if (!selectedDeviceId) {
+            setMetrics(null);
             return undefined;
         }
 
@@ -222,6 +260,7 @@ function Dashboard() {
 
     useEffect(() => {
         if (!selectedDeviceId) {
+            setHistory([]);
             return undefined;
         }
 
@@ -235,6 +274,31 @@ function Dashboard() {
             clearInterval(intervalId);
         };
     }, [selectedDeviceId, fetchHistory]);
+
+    // ======================================
+    // REFRESH DISK HISTORY EVERY 60 SECONDS
+    // ======================================
+
+    useEffect(() => {
+        if (!selectedDeviceId) {
+            setDiskHistory([]);
+            setDiskHistoryError("");
+            return undefined;
+        }
+
+        setDiskHistory([]);
+        setDiskHistoryError("");
+
+        fetchDiskHistory();
+
+        const intervalId = setInterval(() => {
+            fetchDiskHistory();
+        }, 60000);
+
+        return () => {
+            clearInterval(intervalId);
+        };
+    }, [selectedDeviceId, fetchDiskHistory]);
 
     // ======================================
     // SELECTED DEVICE INFORMATION
@@ -268,6 +332,7 @@ function Dashboard() {
         fetchDevices();
         fetchMetrics();
         fetchHistory();
+        fetchDiskHistory();
     };
 
     // ======================================
@@ -466,12 +531,11 @@ function Dashboard() {
 
                                 <button
                                     key={item.device.device_id}
-                                    className={`device-item ${
-                                        selectedDeviceId ===
-                                        item.device.device_id
+                                    className={`device-item ${selectedDeviceId ===
+                                            item.device.device_id
                                             ? "selected"
                                             : ""
-                                    }`}
+                                        }`}
                                     onClick={() =>
                                         setSelectedDeviceId(
                                             item.device.device_id
@@ -500,11 +564,10 @@ function Dashboard() {
                                     </span>
 
                                     <span
-                                        className={`status-dot ${
-                                            item.reporting_status === "recent"
+                                        className={`status-dot ${item.reporting_status === "recent"
                                                 ? "online"
                                                 : "offline"
-                                        }`}
+                                            }`}
                                     />
 
                                     <span className="device-status">
@@ -650,6 +713,40 @@ function Dashboard() {
 
                     </section>
 
+                )}
+
+                {/* PROCESS ANALYTICS */}
+
+                {selectedDevice && metrics && (
+
+                    <section className="dashboard-panel">
+
+                        <ProcessAnalytics
+                            processes={metrics.processes}
+                        />
+
+                    </section>
+
+                )}
+
+                {/* RESOURCE CAPACITY INTELLIGENCE */}
+
+                {selectedDevice && metrics && (
+                    <section className="dashboard-panel">
+
+                        {diskHistoryError && (
+                            <p className="dashboard-error">
+                                {diskHistoryError}
+                            </p>
+                        )}
+
+                        <ResourceCapacity
+                            metrics={metrics}
+                            history={history}
+                            diskHistory={diskHistory}
+                        />
+
+                    </section>
                 )}
 
             </main>

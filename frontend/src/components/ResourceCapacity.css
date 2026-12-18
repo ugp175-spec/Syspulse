@@ -1,0 +1,258 @@
+
+.resource-capacity {
+    margin-top: 30px;
+    padding: 24px;
+    background: #101e2b;
+    border: 1px solid #263b4d;
+    border-radius: 14px;
+}
+
+.capacity-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 22px;
+}
+
+.capacity-heading h2 {
+    color: #f1f5f9;
+    font-size: 21px;
+    margin-bottom: 6px;
+}
+
+.capacity-heading p {
+    color: #8da2b5;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.capacity-live {
+    color: #34d399;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.capacity-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.capacity-card,
+.capacity-disk-card {
+    padding: 20px;
+    background: #111923;
+    border: 1px solid #263b4d;
+    border-radius: 12px;
+    min-width: 0;
+}
+
+.capacity-card-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.capacity-card-heading p {
+    color: #a9b8c8;
+    font-size: 13px;
+}
+
+.capacity-card h2 {
+    color: #f1f5f9;
+    font-size: 30px;
+    margin-top: 18px;
+}
+
+.capacity-description {
+    margin-top: 8px;
+    color: #8295a8;
+    font-size: 12px;
+}
+
+.capacity-healthy,
+.capacity-warning,
+.capacity-critical,
+.capacity-neutral {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.capacity-healthy {
+    color: #34d399;
+    background: rgba(52, 211, 153, 0.12);
+}
+
+.capacity-warning {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+}
+
+.capacity-critical {
+    color: #fb7185;
+    background: rgba(251, 113, 133, 0.12);
+}
+
+.capacity-neutral {
+    color: #94a3b8;
+    background: rgba(148, 163, 184, 0.12);
+}
+
+/* DISK FORECAST */
+
+.capacity-disk-section {
+    margin-top: 30px;
+}
+
+.capacity-disk-section > h3,
+.capacity-recommendations > h3 {
+    color: #e2e8f0;
+    font-size: 17px;
+    margin-bottom: 8px;
+}
+
+.capacity-disk-section > p {
+    color: #8295a8;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-bottom: 18px;
+}
+
+.capacity-disk-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.capacity-disk-card strong {
+    color: #e2e8f0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.capacity-disk-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 18px;
+    color: #a9b8c8;
+    font-size: 12px;
+}
+
+.capacity-forecast-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid #263746;
+}
+
+.capacity-forecast-item span {
+    color: #8295a8;
+    font-size: 12px;
+}
+
+.capacity-forecast-item strong {
+    color: #fbbf24;
+    font-size: 13px;
+    text-align: right;
+}
+
+.capacity-empty {
+    padding: 25px;
+    color: #8295a8;
+    text-align: center;
+    border: 1px dashed #304456;
+    border-radius: 10px;
+}
+
+/* RECOMMENDATIONS */
+
+.capacity-recommendations {
+    margin-top: 30px;
+}
+
+.capacity-all-good {
+    padding: 15px;
+    color: #34d399;
+    background: rgba(52, 211, 153, 0.08);
+    border: 1px solid rgba(52, 211, 153, 0.2);
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.capacity-recommendation {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px;
+    margin-top: 10px;
+    background: rgba(251, 191, 36, 0.07);
+    border: 1px solid rgba(251, 191, 36, 0.2);
+    border-radius: 10px;
+}
+
+.capacity-recommendation span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.15);
+    font-weight: 700;
+}
+
+.capacity-recommendation p {
+    color: #e2e8f0;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+@media (max-width: 850px) {
+    .capacity-grid,
+    .capacity-disk-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 520px) {
+    .resource-capacity {
+        padding: 15px;
+    }
+
+    .capacity-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .capacity-card,
+    .capacity-disk-card {
+        padding: 15px;
+    }
+
+    .capacity-card h2 {
+        font-size: 26px;
+    }
+
+    .capacity-forecast-item {
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .capacity-forecast-item strong {
+        text-align: left;
+    }
+}

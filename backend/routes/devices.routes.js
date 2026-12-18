@@ -11,7 +11,8 @@ const {
     getDevices,
     getDeviceById,
     getDeviceLatestMetrics,
-    getDeviceMetrics
+    getDeviceMetrics,
+    getDeviceDiskHistory
 } = require("../controllers/metrics.controller");
 
 const {
@@ -63,6 +64,14 @@ router.get(
     authenticateUser,
     requireDeviceOwnership,
     getDeviceMetrics
+);
+
+// Get one hour of disk history for an owned device
+router.get(
+    "/:deviceId/disk-history",
+    authenticateUser,
+    requireDeviceOwnership,
+    getDeviceDiskHistory
 );
 
 module.exports = router;

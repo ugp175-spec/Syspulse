@@ -358,6 +358,31 @@ async function getDeviceMetrics(req, res) {
 }
 
 
+async function getDeviceDiskHistory(req, res) {
+    const deviceId = req.params.deviceId;
+
+    // Retrieve the last 1 hour of disk history
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+
+    const history = await Metric.find({
+        "device.device_id": deviceId,
+        received_at: { $gte: oneHourAgo }
+    })
+        .select("timestamp received_at disks")
+        .sort({ received_at: 1 })
+        .lean();
+
+    return res.status(200).json({
+        success: true,
+        device_id: deviceId,
+        returned_records: history.length,
+        period: "1 hour",
+        data: history
+    });
+}
+
+
+
 // ======================================
 // EXPORT CONTROLLERS
 // ======================================
@@ -369,5 +394,6 @@ module.exports = {
     getDevices,
     getDeviceById,
     getDeviceLatestMetrics,
-    getDeviceMetrics
+    getDeviceMetrics,
+    getDeviceDiskHistory
 };

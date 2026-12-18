@@ -33,8 +33,9 @@ const metricSchema = new mongoose.Schema(
             required: true
         },
 
+        // Supports both the old process array and new analytics object
         processes: {
-            type: [mongoose.Schema.Types.Mixed],
+            type: mongoose.Schema.Types.Mixed,
             required: true
         },
 

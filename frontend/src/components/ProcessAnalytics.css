@@ -1,0 +1,148 @@
+
+.process-analytics {
+    width: 100%;
+    margin-top: 24px;
+}
+
+.process-section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+
+.process-section-heading h2 {
+    color: #e8edf5;
+    font-size: 20px;
+    margin: 0 0 6px;
+}
+
+.process-section-heading p {
+    color: #91a0b2;
+    font-size: 13px;
+    margin: 0;
+}
+
+.process-live-indicator {
+    color: #2dd4bf;
+    background: rgba(13, 148, 136, 0.12);
+    border: 1px solid rgba(45, 212, 191, 0.2);
+    border-radius: 20px;
+    padding: 6px 11px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+.process-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.process-panel {
+    min-width: 0;
+    background: #111923;
+    border: 1px solid #202d3a;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.process-panel-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 18px;
+}
+
+.process-panel-heading h3 {
+    color: #e8edf5;
+    font-size: 15px;
+    margin: 0 0 5px;
+}
+
+.process-panel-heading p {
+    color: #91a0b2;
+    font-size: 12px;
+    margin: 0;
+}
+
+.process-type {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+
+.process-type.cpu {
+    color: #fbbf24;
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.process-type.memory {
+    color: #60a5fa;
+    background: rgba(59, 130, 246, 0.12);
+}
+
+.process-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.process-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.process-table th {
+    color: #91a0b2;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 11px 8px;
+    border-bottom: 1px solid #263442;
+}
+
+.process-table td {
+    color: #cbd5e1;
+    font-size: 12px;
+    padding: 13px 8px;
+    border-bottom: 1px solid #202d3a;
+}
+
+.process-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.process-name {
+    color: #e8edf5 !important;
+    font-weight: 600;
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.process-empty {
+    color: #91a0b2;
+    font-size: 13px;
+    padding: 24px 8px;
+    text-align: center;
+}
+
+@media (max-width: 900px) {
+    .process-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 500px) {
+    .process-panel {
+        padding: 14px;
+    }
+
+    .process-section-heading {
+        align-items: flex-start;
+    }
+}

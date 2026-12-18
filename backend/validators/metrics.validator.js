@@ -17,6 +17,24 @@ function isPercentage(value) {
     );
 }
 
+// Validate one process record
+function validateProcess(process) {
+    return (
+        process &&
+        typeof process === "object" &&
+        !Array.isArray(process) &&
+        Number.isInteger(process.pid) &&
+        typeof process.name === "string" &&
+        process.name.trim().length > 0 &&
+        isNonNegativeNumber(process.cpu_percent) &&
+        isPercentage(process.memory_percent) &&
+        (
+            process.memory_mb === undefined ||
+            isNonNegativeNumber(process.memory_mb)
+        )
+    );
+}
+
 function validateMetrics(metrics) {
 
     if (
@@ -41,7 +59,6 @@ function validateMetrics(metrics) {
     ];
 
     for (const field of requiredFields) {
-
         if (!(field in metrics)) {
             return {
                 valid: false,
@@ -124,28 +141,60 @@ function validateMetrics(metrics) {
     }
 
     // Validate processes
-    if (!Array.isArray(metrics.processes)) {
-        return {
-            valid: false,
-            message: "Processes must be an array"
-        };
-    }
+    const processes = metrics.processes;
 
-    for (const process of metrics.processes) {
+    // Support the previous array structure
+    if (Array.isArray(processes)) {
+
+        for (const process of processes) {
+            if (!validateProcess(process)) {
+                return {
+                    valid: false,
+                    message: "Invalid process information"
+                };
+            }
+        }
+
+    } 
+    // Support the new top CPU / top memory structure
+    else if (
+        processes &&
+        typeof processes === "object"
+    ) {
 
         if (
-            !process ||
-            typeof process !== "object" ||
-            !Number.isInteger(process.pid) ||
-            typeof process.name !== "string" ||
-            !isNonNegativeNumber(process.cpu_percent) ||
-            !isPercentage(process.memory_percent)
+            !Array.isArray(processes.top_cpu) ||
+            !Array.isArray(processes.top_memory)
         ) {
             return {
                 valid: false,
-                message: "Invalid process information"
+                message: "Processes must contain top_cpu and top_memory arrays"
             };
         }
+
+        for (const process of processes.top_cpu) {
+            if (!validateProcess(process)) {
+                return {
+                    valid: false,
+                    message: "Invalid top CPU process information"
+                };
+            }
+        }
+
+        for (const process of processes.top_memory) {
+            if (!validateProcess(process)) {
+                return {
+                    valid: false,
+                    message: "Invalid top memory process information"
+                };
+            }
+        }
+
+    } else {
+        return {
+            valid: false,
+            message: "Invalid processes information"
+        };
     }
 
     return {
