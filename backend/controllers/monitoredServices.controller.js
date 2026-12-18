@@ -8,8 +8,10 @@ const {
 const ServiceCheck = require("../models/ServiceCheck");
 
 
+// ======================================
+// CREATE A MONITORED SERVICE
+// ======================================
 
-// Create a monitored service
 async function createMonitoredService(req, res) {
     try {
         const {
@@ -109,7 +111,10 @@ async function createMonitoredService(req, res) {
 }
 
 
-// Get all services belonging to logged-in user
+// ======================================
+// GET ALL USER SERVICES
+// ======================================
+
 async function getMonitoredServices(req, res) {
     try {
         const services = await MonitoredService.find({
@@ -133,7 +138,10 @@ async function getMonitoredServices(req, res) {
 }
 
 
-// Get one service belonging to logged-in user
+// ======================================
+// GET ONE MONITORED SERVICE
+// ======================================
+
 async function getMonitoredServiceById(req, res) {
     try {
         const { serviceId } = req.params;
@@ -173,7 +181,10 @@ async function getMonitoredServiceById(req, res) {
 }
 
 
-// Delete one service belonging to logged-in user
+// ======================================
+// DELETE A MONITORED SERVICE
+// ======================================
+
 async function deleteMonitoredService(req, res) {
     try {
         const { serviceId } = req.params;
@@ -213,7 +224,10 @@ async function deleteMonitoredService(req, res) {
 }
 
 
-// Get historical checks for one monitored service
+// ======================================
+// GET SERVICE CHECK HISTORY
+// ======================================
+
 async function getServiceHistory(req, res) {
     try {
         const { serviceId } = req.params;
@@ -267,7 +281,10 @@ async function getServiceHistory(req, res) {
 }
 
 
-// Get uptime and response-time statistics
+// ======================================
+// GET UPTIME AND PERFORMANCE STATISTICS
+// ======================================
+
 async function getServiceStats(req, res) {
     try {
         const { serviceId } = req.params;
@@ -312,7 +329,9 @@ async function getServiceStats(req, res) {
                 $group: {
                     _id: null,
 
-                    totalChecks: { $sum: 1 },
+                    totalChecks: {
+                        $sum: 1
+                    },
 
                     successfulChecks: {
                         $sum: {
@@ -344,6 +363,55 @@ async function getServiceStats(req, res) {
 
                     maximumResponseTimeMs: {
                         $max: "$responseTimeMs"
+                    },
+
+                    // HEALTHY: response time below 1000 ms
+                    healthyChecks: {
+                        $sum: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        { $eq: ["$status", "online"] },
+                                        { $lt: ["$responseTimeMs", 1000] }
+                                    ]
+                                },
+                                1,
+                                0
+                            ]
+                        }
+                    },
+
+                    // WARNING: response time from 1000 to 1999 ms
+                    warningChecks: {
+                        $sum: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        { $eq: ["$status", "online"] },
+                                        { $gte: ["$responseTimeMs", 1000] },
+                                        { $lt: ["$responseTimeMs", 2000] }
+                                    ]
+                                },
+                                1,
+                                0
+                            ]
+                        }
+                    },
+
+                    // CRITICAL: response time 2000 ms or above
+                    criticalChecks: {
+                        $sum: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        { $eq: ["$status", "online"] },
+                                        { $gte: ["$responseTimeMs", 2000] }
+                                    ]
+                                },
+                                1,
+                                0
+                            ]
+                        }
                     }
                 }
             }
@@ -355,7 +423,10 @@ async function getServiceStats(req, res) {
             failedChecks: 0,
             averageResponseTimeMs: null,
             minimumResponseTimeMs: null,
-            maximumResponseTimeMs: null
+            maximumResponseTimeMs: null,
+            healthyChecks: 0,
+            warningChecks: 0,
+            criticalChecks: 0
         };
 
         const uptimePercentage = data.totalChecks > 0
@@ -386,6 +457,9 @@ async function getServiceStats(req, res) {
 }
 
 
+// ======================================
+// EXPORT CONTROLLER FUNCTIONS
+// ======================================
 
 module.exports = {
     createMonitoredService,

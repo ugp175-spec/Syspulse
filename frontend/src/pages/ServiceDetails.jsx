@@ -216,7 +216,7 @@ function ServiceDetails() {
 
                 </section>
 
-                {/* STATISTICS */}
+                {/* GENERAL STATISTICS */}
 
                 <section className="details-stats-grid">
 
@@ -245,6 +245,33 @@ function ServiceDetails() {
                         <span>FAILED CHECKS</span>
                         <strong className="offline-text">
                             {stats?.failedChecks ?? 0}
+                        </strong>
+                    </div>
+
+                </section>
+
+                {/* PERFORMANCE CHECKS */}
+
+                <section className="details-stats-grid details-performance-grid">
+
+                    <div className="details-stat-card">
+                        <span>HEALTHY CHECKS</span>
+                        <strong className="online-text">
+                            {stats?.healthyChecks ?? 0}
+                        </strong>
+                    </div>
+
+                    <div className="details-stat-card">
+                        <span>WARNING CHECKS</span>
+                        <strong className="warning-text">
+                            {stats?.warningChecks ?? 0}
+                        </strong>
+                    </div>
+
+                    <div className="details-stat-card">
+                        <span>CRITICAL CHECKS</span>
+                        <strong className="offline-text">
+                            {stats?.criticalChecks ?? 0}
                         </strong>
                     </div>
 
