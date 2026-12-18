@@ -37,7 +37,8 @@ const alertSchema = new mongoose.Schema(
                 "memory",
                 "disk",
                 "device_offline",
-                "service_offline"
+                "service_offline",
+                "service_slow"
             ],
             required: true
         },

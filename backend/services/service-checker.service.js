@@ -7,7 +7,8 @@ const MonitoredService = require("../models/MonitoredService");
 const ServiceCheck = require("../models/ServiceCheck");
 
 const {
-    processServiceAlert
+    processServiceAlert,
+    processServicePerformanceAlert
 } = require("./alert.service");
 
 const {
@@ -196,6 +197,7 @@ async function checkMonitoredService(serviceId) {
 
     // Process API outage and recovery alerts
     await processServiceAlert(service, result);
+    await processServicePerformanceAlert(service, result);
 
     console.log(
         `[SysPulse] ${service.name}: ${result.status.toUpperCase()} | ` +

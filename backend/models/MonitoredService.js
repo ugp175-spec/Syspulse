@@ -73,6 +73,15 @@ const monitoredServiceSchema = new mongoose.Schema(
         consecutiveFailures: {
             type: Number,
             default: 0
+        },
+        consecutiveSlowChecks: {
+            type: Number,
+            default: 0
+        },
+
+        consecutiveHealthyChecks: {
+            type: Number,
+            default: 0
         }
     },
     {

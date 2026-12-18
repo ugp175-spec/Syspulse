@@ -1,6 +1,7 @@
 
 const Alert = require("../models/Alert");
 const Device = require("../models/Device");
+const MonitoredService = require("../models/MonitoredService");
 
 const THRESHOLDS = {
     cpu: {
@@ -293,7 +294,148 @@ async function processServiceAlert(service, result) {
 }
 
 
+async function processServicePerformanceAlert(service, result) {
+
+    const sourceKey = "response_time";
+    const WARNING_THRESHOLD = 1000;
+    const CRITICAL_THRESHOLD = 2000;
+    const REQUIRED_SLOW_CHECKS = 3;
+    const REQUIRED_HEALTHY_CHECKS = 2;
+
+    // Offline detection is handled separately.
+    if (result.status !== "online") {
+        return;
+    }
+
+    const responseTime = result.responseTimeMs;
+
+    if (typeof responseTime !== "number" || !Number.isFinite(responseTime)) {
+        return;
+    }
+
+    const isSlow = responseTime >= WARNING_THRESHOLD;
+
+    // Update consecutive check counters.
+    const consecutiveSlowChecks = isSlow
+        ? (service.consecutiveSlowChecks || 0) + 1
+        : 0;
+
+    const consecutiveHealthyChecks = isSlow
+        ? 0
+        : (service.consecutiveHealthyChecks || 0) + 1;
+
+    await MonitoredService.updateOne(
+        { _id: service._id },
+        {
+            $set: {
+                consecutiveSlowChecks,
+                consecutiveHealthyChecks
+            }
+        }
+    );
+
+    const existingAlert = await Alert.findOne({
+        service: service._id,
+        metricType: "service_slow",
+        sourceKey,
+        status: "active"
+    });
+
+    // Resolve after two consecutive healthy checks.
+    if (!isSlow) {
+
+        if (
+            existingAlert &&
+            consecutiveHealthyChecks >= REQUIRED_HEALTHY_CHECKS
+        ) {
+            await Alert.findByIdAndUpdate(existingAlert._id, {
+                $set: {
+                    status: "resolved",
+                    resolvedAt: new Date(),
+                    message: `${service.name} response time has recovered.`
+                }
+            });
+
+            await MonitoredService.updateOne(
+                { _id: service._id },
+                {
+                    $set: {
+                        consecutiveHealthyChecks: 0
+                    }
+                }
+            );
+
+            console.log(
+                `[SysPulse] API performance recovered: ${service.name}`
+            );
+        }
+
+        return;
+    }
+
+    // Wait for three consecutive slow checks.
+    if (consecutiveSlowChecks < REQUIRED_SLOW_CHECKS) {
+        return;
+    }
+
+    const severity = responseTime >= CRITICAL_THRESHOLD
+        ? "critical"
+        : "warning";
+
+    const title = severity === "critical"
+        ? `API PERFORMANCE CRITICAL: ${service.name}`
+        : `API RESPONSE SLOW: ${service.name}`;
+
+    const message =
+        `${service.name} response time is ${responseTime} ms. ` +
+        `Threshold: ${WARNING_THRESHOLD} ms.`;
+
+    // Update an existing alert instead of creating duplicates.
+    if (existingAlert) {
+
+        await Alert.findByIdAndUpdate(existingAlert._id, {
+            $set: {
+                severity,
+                title,
+                message,
+                value: responseTime,
+                threshold: WARNING_THRESHOLD,
+                lastTriggeredAt: new Date()
+            }
+        });
+
+        return;
+    }
+
+    try {
+
+        await Alert.create({
+            user: service.owner,
+            service: service._id,
+            metricType: "service_slow",
+            sourceKey,
+            severity,
+            title,
+            message,
+            value: responseTime,
+            threshold: WARNING_THRESHOLD
+        });
+
+        console.log(
+            `[SysPulse] API performance alert created: ${service.name}`
+        );
+
+    } catch (error) {
+
+        if (error.code !== 11000) {
+            throw error;
+        }
+    }
+}
+
 module.exports = {
     processMetricAlerts,
-    processServiceAlert
+    processServiceAlert,
+    processServicePerformanceAlert
 };
+
