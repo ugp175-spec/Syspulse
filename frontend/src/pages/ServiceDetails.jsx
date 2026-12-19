@@ -216,6 +216,146 @@ function ServiceDetails() {
 
                 </section>
 
+
+                {/* DNS AND SSL SECURITY MONITORING */}
+
+                <section className="security-monitoring-grid">
+
+                    {/* DNS MONITORING */}
+
+                    <div className="security-monitoring-card">
+
+                        <div className="security-card-heading">
+                            <div>
+                                <h2>DNS Monitoring</h2>
+                                <p>Domain resolution and lookup performance</p>
+                            </div>
+
+                            <span className={`security-status ${service.dns?.status || "pending"}`}>
+                                {service.dns?.status || "Pending"}
+                            </span>
+                        </div>
+
+                        <div className="security-info-row">
+                            <span>DNS lookup time</span>
+                            <strong>
+                                {formatMs(service.dns?.lookupTimeMs)}
+                            </strong>
+                        </div>
+
+                        <div className="security-info-row">
+                            <span>Resolved addresses</span>
+                            <strong>
+                                {service.dns?.addresses?.length ?? 0}
+                            </strong>
+                        </div>
+
+                        <div className="security-address-list">
+                            <span>IP addresses</span>
+
+                            {service.dns?.addresses?.length > 0 ? (
+                                service.dns.addresses.map((address, index) => (
+                                    <code key={`${address}-${index}`}>
+                                        {address}
+                                    </code>
+                                ))
+                            ) : (
+                                <p>No DNS addresses available.</p>
+                            )}
+                        </div>
+
+                        {service.dns?.error && (
+                            <p className="security-error">
+                                {service.dns.error}
+                            </p>
+                        )}
+
+                    </div>
+
+
+                    {/* SSL MONITORING */}
+
+                    <div className="security-monitoring-card">
+
+                        <div className="security-card-heading">
+                            <div>
+                                <h2>SSL Certificate</h2>
+                                <p>Certificate validity and expiration</p>
+                            </div>
+
+                            <span className={`security-status ${service.ssl?.status || "pending"}`}>
+                                {service.ssl?.status || "Pending"}
+                            </span>
+                        </div>
+
+                        {service.ssl?.status === "not_applicable" ? (
+
+                            <p className="security-empty">
+                                SSL monitoring is not applicable to HTTP services.
+                            </p>
+
+                        ) : (
+
+                            <>
+                                <div className="security-info-row">
+                                    <span>Certificate validity</span>
+                                    <strong className={
+                                        service.ssl?.valid ? "online-text" : "offline-text"
+                                    }>
+                                        {service.ssl?.valid ? "Valid" : "Not verified"}
+                                    </strong>
+                                </div>
+
+                                <div className="security-info-row">
+                                    <span>Days remaining</span>
+                                    <strong className={
+                                        service.ssl?.daysRemaining <= 7
+                                            ? "offline-text"
+                                            : service.ssl?.daysRemaining <= 30
+                                                ? "warning-text"
+                                                : "online-text"
+                                    }>
+                                        {Number.isFinite(service.ssl?.daysRemaining)
+                                            ? `${service.ssl.daysRemaining} days`
+                                            : "--"}
+                                    </strong>
+                                </div>
+
+                                <div className="security-info-row">
+                                    <span>Certificate issuer</span>
+                                    <strong>
+                                        {service.ssl?.issuer || "--"}
+                                    </strong>
+                                </div>
+
+                                <div className="security-info-row">
+                                    <span>Valid until</span>
+                                    <strong>
+                                        {formatDate(service.ssl?.validTo)}
+                                    </strong>
+                                </div>
+
+                                <div className="security-info-row">
+                                    <span>Subject</span>
+                                    <strong>
+                                        {service.ssl?.subject || "--"}
+                                    </strong>
+                                </div>
+
+                                {service.ssl?.error && (
+                                    <p className="security-error">
+                                        {service.ssl.error}
+                                    </p>
+                                )}
+                            </>
+
+                        )}
+
+                    </div>
+
+                </section>
+
+
                 {/* GENERAL STATISTICS */}
 
                 <section className="details-stats-grid">

@@ -49,6 +49,18 @@ const serviceCheckSchema = new mongoose.Schema(
         error: {
             type: String,
             default: null
+        },
+
+        // DNS monitoring information
+        dns: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null
+        },
+
+        // SSL certificate information
+        ssl: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null
         }
     },
     {

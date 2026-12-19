@@ -8,7 +8,8 @@ const ServiceCheck = require("../models/ServiceCheck");
 
 const {
     processServiceAlert,
-    processServicePerformanceAlert
+    processServicePerformanceAlert,
+    processServiceSecurityAlerts
 } = require("./alert.service");
 
 const {
@@ -16,12 +17,57 @@ const {
 } = require("../utils/urlValidator");
 
 
+// Extract SSL certificate information from an HTTPS socket
+function getCertificateInfo(socket) {
+    if (!socket || typeof socket.getPeerCertificate !== "function") {
+        return null;
+    }
+
+    const certificate = socket.getPeerCertificate(true);
+
+    if (!certificate || !certificate.valid_to) {
+        return null;
+    }
+
+    const validFrom = new Date(certificate.valid_from);
+    const validTo = new Date(certificate.valid_to);
+
+    if (
+        Number.isNaN(validFrom.getTime()) ||
+        Number.isNaN(validTo.getTime())
+    ) {
+        return null;
+    }
+
+    const now = Date.now();
+
+    const daysRemaining = Math.ceil(
+        (validTo.getTime() - now) / (1000 * 60 * 60 * 24)
+    );
+
+    return {
+        status: socket.authorized ? "valid" : "invalid",
+        valid: socket.authorized,
+        validFrom,
+        validTo,
+        daysRemaining,
+        issuer: certificate.issuer?.CN ||
+            certificate.issuer?.O ||
+            "Unknown",
+        subject: certificate.subject?.CN || "Unknown",
+        fingerprint: certificate.fingerprint256 || null,
+        error: socket.authorizationError
+            ? String(socket.authorizationError)
+            : null
+    };
+}
+
+
 // Send a request using only a previously validated IP address
 function sendHealthRequest(validation, method, timeoutMs) {
     return new Promise((resolve, reject) => {
         const { url, hostname, addresses } = validation;
 
-        // Use the first validated address
         const selectedAddress = addresses[0];
 
         const client = url.protocol === "https:" ? https : http;
@@ -40,9 +86,7 @@ function sendHealthRequest(validation, method, timeoutMs) {
                 if (
                     requestedHostname.toLowerCase() !== hostname.toLowerCase()
                 ) {
-                    return callback(
-                        new Error("Unexpected hostname")
-                    );
+                    return callback(new Error("Unexpected hostname"));
                 }
 
                 if (lookupOptions?.all) {
@@ -56,9 +100,8 @@ function sendHealthRequest(validation, method, timeoutMs) {
                 );
             },
 
-            // Preserve correct TLS hostname verification
-            ...(url.protocol === "https:" &&
-                !net.isIP(hostname)
+            // Preserve TLS hostname verification
+            ...(url.protocol === "https:" && !net.isIP(hostname)
                 ? { servername: hostname }
                 : {})
         };
@@ -79,24 +122,27 @@ function sendHealthRequest(validation, method, timeoutMs) {
         const request = client.request(options, (response) => {
             const responseTimeMs = Date.now() - startTime;
 
-            // Do not follow redirects
             const isRedirect =
                 response.statusCode >= 300 &&
                 response.statusCode < 400;
 
+            // Read certificate information from the verified TLS socket
+            const ssl = url.protocol === "https:"
+                ? getCertificateInfo(response.socket)
+                : null;
+
             const result = {
                 statusCode: response.statusCode,
                 responseTimeMs,
-                isRedirect
+                isRedirect,
+                ssl
             };
 
-            // Discard response body
             response.resume();
 
             finish(resolve, result);
         });
 
-        // Enforce a total deadline until response headers arrive
         const timeout = setTimeout(() => {
             request.destroy(
                 new Error("Health check timed out")
@@ -109,6 +155,24 @@ function sendHealthRequest(validation, method, timeoutMs) {
 
         request.end();
     });
+}
+
+
+// Identify errors caused by invalid TLS certificates
+function isCertificateError(error) {
+    const certificateErrorCodes = [
+        "CERT_HAS_EXPIRED",
+        "CERT_NOT_YET_VALID",
+        "DEPTH_ZERO_SELF_SIGNED_CERT",
+        "SELF_SIGNED_CERT_IN_CHAIN",
+        "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        "UNABLE_TO_GET_ISSUER_CERT",
+        "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+        "ERR_TLS_CERT_ALTNAME_INVALID",
+        "ERR_TLS_CERT_SIGNATURE_ALGORITHM_UNSUPPORTED"
+    ];
+
+    return certificateErrorCodes.includes(error.code);
 }
 
 
@@ -126,12 +190,46 @@ async function checkMonitoredService(serviceId) {
         status: "offline",
         responseTimeMs: null,
         statusCode: null,
-        error: null
+        error: null,
+        dns: {
+            status: "pending",
+            lookupTimeMs: null,
+            addresses: [],
+            error: null
+        },
+        ssl: service.url.startsWith("https://")
+            ? {
+                status: "pending",
+                valid: false,
+                validFrom: null,
+                validTo: null,
+                daysRemaining: null,
+                issuer: null,
+                subject: null,
+                fingerprint: null,
+                error: null
+            }
+            : {
+                status: "not_applicable"
+            }
     };
 
     try {
-        // Validate DNS again immediately before connecting
+        // Measure DNS validation and lookup time
+        const dnsStartTime = Date.now();
+
         const validation = await validateServiceUrl(service.url);
+
+        const dnsLookupTimeMs = Date.now() - dnsStartTime;
+
+        result.dns = {
+            status: "resolved",
+            lookupTimeMs: dnsLookupTimeMs,
+            addresses: validation.addresses.map(
+                entry => entry.address
+            ),
+            error: null
+        };
 
         const response = await sendHealthRequest(
             validation,
@@ -145,9 +243,11 @@ async function checkMonitoredService(serviceId) {
             response.statusCode < 500;
 
         result = {
+            ...result,
             status: isOnline ? "online" : "offline",
             responseTimeMs: response.responseTimeMs,
             statusCode: response.statusCode,
+            ssl: response.ssl || result.ssl,
             error: response.isRedirect
                 ? "Redirect response blocked"
                 : response.statusCode >= 500
@@ -155,8 +255,36 @@ async function checkMonitoredService(serviceId) {
                     : null
         };
 
+        if (
+            service.url.startsWith("https://") &&
+            !response.ssl
+        ) {
+            result.ssl.error = "Certificate information unavailable";
+        }
+
     } catch (error) {
         result.error = error.message;
+
+        if (result.dns.status === "pending") {
+            result.dns = {
+                status: "failed",
+                lookupTimeMs: null,
+                addresses: [],
+                error: error.message
+            };
+        }
+
+        if (
+            service.url.startsWith("https://") &&
+            isCertificateError(error)
+        ) {
+            result.ssl = {
+                ...result.ssl,
+                status: "invalid",
+                valid: false,
+                error: error.message
+            };
+        }
     }
 
     // Store historical result
@@ -168,16 +296,20 @@ async function checkMonitoredService(serviceId) {
         responseTimeMs: result.responseTimeMs,
         statusCode: result.statusCode,
         method: service.method,
-        error: result.error
+        error: result.error,
+        dns: result.dns,
+        ssl: result.ssl
     });
 
-    // Update latest service status correctly
+    // Update latest service information
     const updateQuery = {
         $set: {
             status: result.status,
             lastCheckedAt: checkedAt,
             lastResponseTimeMs: result.responseTimeMs,
-            lastStatusCode: result.statusCode
+            lastStatusCode: result.statusCode,
+            dns: result.dns,
+            ssl: result.ssl
         }
     };
 
@@ -195,14 +327,20 @@ async function checkMonitoredService(serviceId) {
         updateQuery
     );
 
-    // Process API outage and recovery alerts
+    // Process existing API outage and performance alerts
+    // Process API outage and performance alerts
     await processServiceAlert(service, result);
     await processServicePerformanceAlert(service, result);
+
+    // Process SSL certificate and DNS security alerts
+    await processServiceSecurityAlerts(service, result);
 
     console.log(
         `[SysPulse] ${service.name}: ${result.status.toUpperCase()} | ` +
         `HTTP ${result.statusCode || "N/A"} | ` +
-        `${result.responseTimeMs ?? "N/A"} ms`
+        `${result.responseTimeMs ?? "N/A"} ms | ` +
+        `DNS ${result.dns.status} (${result.dns.lookupTimeMs ?? "N/A"} ms) | ` +
+        `SSL ${result.ssl.status}`
     );
 
     return result;

@@ -38,7 +38,10 @@ const alertSchema = new mongoose.Schema(
                 "disk",
                 "device_offline",
                 "service_offline",
-                "service_slow"
+                "service_slow",
+                "ssl_expiring",
+                "ssl_invalid",
+                "dns_failure"
             ],
             required: true
         },

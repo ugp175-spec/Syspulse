@@ -433,9 +433,177 @@ async function processServicePerformanceAlert(service, result) {
     }
 }
 
+
+async function processServiceSecurityAlerts(service, result) {
+
+    async function updateSecurityAlert({
+        metricType,
+        sourceKey,
+        severity,
+        title,
+        message,
+        value = null,
+        threshold = null
+    }) {
+        const existingAlert = await Alert.findOne({
+            service: service._id,
+            metricType,
+            sourceKey,
+            status: "active"
+        });
+
+        // No issue: resolve an existing alert
+        if (!severity) {
+            if (existingAlert) {
+                await Alert.findByIdAndUpdate(existingAlert._id, {
+                    $set: {
+                        status: "resolved",
+                        resolvedAt: new Date(),
+                        message
+                    }
+                });
+
+                console.log(
+                    `[SysPulse] Security alert recovered: ${service.name} - ${metricType}`
+                );
+            }
+
+            return;
+        }
+
+        // Update an existing alert
+        if (existingAlert) {
+            await Alert.findByIdAndUpdate(existingAlert._id, {
+                $set: {
+                    severity,
+                    title,
+                    message,
+                    value,
+                    threshold,
+                    lastTriggeredAt: new Date()
+                }
+            });
+
+            return;
+        }
+
+        // Create a new alert
+        try {
+            await Alert.create({
+                user: service.owner,
+                service: service._id,
+                metricType,
+                sourceKey,
+                severity,
+                title,
+                message,
+                value,
+                threshold
+            });
+
+            console.log(
+                `[SysPulse] Security alert created: ${service.name} - ${metricType}`
+            );
+
+        } catch (error) {
+            if (error.code !== 11000) {
+                throw error;
+            }
+        }
+    }
+
+    // ======================================
+    // DNS FAILURE ALERT
+    // ======================================
+
+    const dnsFailed = result.dns?.status === "failed";
+
+    await updateSecurityAlert({
+        metricType: "dns_failure",
+        sourceKey: "dns",
+        severity: dnsFailed ? "critical" : null,
+        title: `DNS FAILURE: ${service.name}`,
+        message: dnsFailed
+            ? `DNS resolution failed for ${service.url}. Error: ${result.dns.error || "Unknown DNS error"}`
+            : `${service.name} DNS resolution has recovered.`
+    });
+
+    // ======================================
+    // SSL CERTIFICATE ALERTS
+    // ======================================
+
+    if (result.ssl?.status === "invalid") {
+
+        await updateSecurityAlert({
+            metricType: "ssl_invalid",
+            sourceKey: "ssl",
+            severity: "critical",
+            title: `SSL CERTIFICATE INVALID: ${service.name}`,
+            message:
+                `The SSL certificate for ${service.url} is invalid. ` +
+                `Error: ${result.ssl.error || "Certificate validation failed"}.`
+        });
+
+        // An invalid certificate should not also create an expiry alert.
+        await updateSecurityAlert({
+            metricType: "ssl_expiring",
+            sourceKey: "ssl",
+            severity: null,
+            title: "",
+            message: `${service.name} SSL expiry alert cleared because the certificate is invalid.`
+        });
+
+        return;
+    }
+
+    // Resolve invalid-certificate alert after successful verification.
+    await updateSecurityAlert({
+        metricType: "ssl_invalid",
+        sourceKey: "ssl",
+        severity: null,
+        title: "",
+        message: `${service.name} SSL certificate is valid again.`
+    });
+
+    // HTTP services do not have SSL certificates.
+    if (result.ssl?.status !== "valid") {
+        return;
+    }
+
+    const daysRemaining = result.ssl.daysRemaining;
+
+    if (!Number.isFinite(daysRemaining)) {
+        return;
+    }
+
+    let severity = null;
+
+    if (daysRemaining <= 7) {
+        severity = "critical";
+    } else if (daysRemaining <= 30) {
+        severity = "warning";
+    }
+
+    await updateSecurityAlert({
+        metricType: "ssl_expiring",
+        sourceKey: "ssl",
+        severity,
+        title: severity
+            ? `SSL CERTIFICATE EXPIRING: ${service.name}`
+            : "",
+        message: severity
+            ? `SSL certificate for ${service.url} expires in ${daysRemaining} days.`
+            : `${service.name} SSL certificate expiry is no longer within the warning period.`,
+        value: daysRemaining,
+        threshold: severity === "critical" ? 7 : 30
+    });
+}
+
+
 module.exports = {
     processMetricAlerts,
     processServiceAlert,
-    processServicePerformanceAlert
+    processServicePerformanceAlert,
+    processServiceSecurityAlerts
 };
 

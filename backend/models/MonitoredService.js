@@ -74,6 +74,7 @@ const monitoredServiceSchema = new mongoose.Schema(
             type: Number,
             default: 0
         },
+
         consecutiveSlowChecks: {
             type: Number,
             default: 0
@@ -82,6 +83,18 @@ const monitoredServiceSchema = new mongoose.Schema(
         consecutiveHealthyChecks: {
             type: Number,
             default: 0
+        },
+
+        // Latest DNS monitoring result
+        dns: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null
+        },
+
+        // Latest SSL certificate result
+        ssl: {
+            type: mongoose.Schema.Types.Mixed,
+            default: null
         }
     },
     {
