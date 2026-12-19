@@ -4,26 +4,42 @@ import "./ResourceCapacity.css";
 const MIN_HISTORY_HOURS = 1;
 const MIN_SAMPLES = 10;
 
+// ======================================
+// RESOURCE PRESSURE STATUS
+// ======================================
+
 function getPressure(value) {
     const percentage = Number(value);
 
     if (!Number.isFinite(percentage)) {
-        return { label: "Unavailable", className: "capacity-neutral" };
+        return {
+            label: "Unavailable",
+            className: "capacity-neutral"
+        };
     }
 
     if (percentage >= 90) {
-        return { label: "Critical", className: "capacity-critical" };
+        return {
+            label: "Critical",
+            className: "capacity-critical"
+        };
     }
 
     if (percentage >= 80) {
-        return { label: "Warning", className: "capacity-warning" };
+        return {
+            label: "Warning",
+            className: "capacity-warning"
+        };
     }
 
-    return { label: "Healthy", className: "capacity-healthy" };
+    return {
+        label: "Healthy",
+        className: "capacity-healthy"
+    };
 }
 
 // ======================================
-// ESTIMATE DISK STORAGE GROWTH
+// DISK STORAGE GROWTH ESTIMATION
 // ======================================
 
 function estimateDiskGrowth(history, currentDisk) {
@@ -72,9 +88,7 @@ function estimateDiskGrowth(history, currentDisk) {
         };
     }
 
-    // ======================================
-    // LINEAR REGRESSION
-    // ======================================
+    // Linear regression
 
     const startTime = first.time;
 
@@ -135,12 +149,114 @@ function estimateDiskGrowth(history, currentDisk) {
 }
 
 // ======================================
+// CPU AND MEMORY TREND ANALYSIS
+// ======================================
+
+function analyzeResourceTrend(history, metricType) {
+    if (!Array.isArray(history) || history.length < MIN_SAMPLES) {
+        return {
+            average: null,
+            change: null,
+            direction: "Insufficient data",
+            message: "Collect more historical samples"
+        };
+    }
+
+    const samples = history
+        .map((record) => {
+            const value =
+                metricType === "cpu"
+                    ? Number(record.cpu?.overall_usage_percent)
+                    : Number(record.memory?.usage_percent);
+
+            return Number.isFinite(value) ? value : null;
+        })
+        .filter((value) => value !== null);
+
+    if (samples.length < MIN_SAMPLES) {
+        return {
+            average: null,
+            change: null,
+            direction: "Insufficient data",
+            message: "Collect more historical samples"
+        };
+    }
+
+    // Compare the earlier and latest portions of history.
+
+    const windowSize = Math.max(
+        5,
+        Math.floor(samples.length / 3)
+    );
+
+    const firstWindow = samples.slice(0, windowSize);
+    const latestWindow = samples.slice(-windowSize);
+
+    const average = (values) =>
+        values.reduce((sum, value) => sum + value, 0) / values.length;
+
+    const firstAverage = average(firstWindow);
+    const latestAverage = average(latestWindow);
+    const overallAverage = average(samples);
+
+    const change = latestAverage - firstAverage;
+
+    let direction = "Stable";
+
+    if (change >= 5) {
+        direction = "Increasing";
+    } else if (change <= -5) {
+        direction = "Decreasing";
+    }
+
+    return {
+        average: overallAverage,
+        change,
+        direction,
+        message: null
+    };
+}
+
+// ======================================
+// TREND STATUS
+// ======================================
+
+function getTrendStatus(direction) {
+    if (direction === "Increasing") {
+        return {
+            label: "Increasing",
+            className: "capacity-warning"
+        };
+    }
+
+    if (direction === "Decreasing") {
+        return {
+            label: "Decreasing",
+            className: "capacity-healthy"
+        };
+    }
+
+    if (direction === "Stable") {
+        return {
+            label: "Stable",
+            className: "capacity-neutral"
+        };
+    }
+
+    return {
+        label: "Insufficient data",
+        className: "capacity-neutral"
+    };
+}
+
+// ======================================
 // CAPACITY CARD
 // ======================================
 
 function CapacityCard({ title, value, description, status }) {
     return (
         <div className="capacity-card">
+
             <div className="capacity-card-heading">
                 <p>{title}</p>
 
@@ -154,16 +270,62 @@ function CapacityCard({ title, value, description, status }) {
             <p className="capacity-description">
                 {description}
             </p>
+
         </div>
     );
 }
 
 // ======================================
-// RESOURCE CAPACITY COMPONENT
+// RESOURCE TREND CARD
+// ======================================
+
+function TrendCard({ title, trend }) {
+    const status = getTrendStatus(trend.direction);
+
+    return (
+        <div className="capacity-card">
+
+            <div className="capacity-card-heading">
+                <p>{title}</p>
+
+                <span className={status.className}>
+                    {status.label}
+                </span>
+            </div>
+
+            <h2>
+                {trend.average === null
+                    ? "--"
+                    : `${trend.average.toFixed(1)}%`}
+            </h2>
+
+            <p className="capacity-description">
+                Historical average usage
+            </p>
+
+            <div className="capacity-forecast-item">
+
+                <span>Change between periods</span>
+
+                <strong>
+                    {trend.change === null
+                        ? trend.message
+                        : `${trend.change > 0 ? "+" : ""}${trend.change.toFixed(1)}%`}
+                </strong>
+
+            </div>
+
+        </div>
+    );
+}
+
+// ======================================
+// MAIN RESOURCE CAPACITY COMPONENT
 // ======================================
 
 function ResourceCapacity({
     metrics,
+    history = [],
     diskHistory = []
 }) {
     if (!metrics) return null;
@@ -175,6 +337,13 @@ function ResourceCapacity({
 
     const cpuStatus = getPressure(cpu);
     const memoryStatus = getPressure(memory);
+
+    // Historical resource trends
+
+    const cpuTrend = analyzeResourceTrend(history, "cpu");
+    const memoryTrend = analyzeResourceTrend(history, "memory");
+
+    // Recommendations
 
     const recommendations = [];
 
@@ -190,6 +359,12 @@ function ResourceCapacity({
         );
     }
 
+    if (cpuTrend.direction === "Increasing") {
+        recommendations.push(
+            "CPU usage is increasing over recent samples. Investigate processes contributing to the upward trend."
+        );
+    }
+
     // Memory recommendations
 
     if (memory >= 90) {
@@ -199,6 +374,12 @@ function ResourceCapacity({
     } else if (memory >= 80) {
         recommendations.push(
             "Memory usage is elevated. Review memory-intensive processes."
+        );
+    }
+
+    if (memoryTrend.direction === "Increasing") {
+        recommendations.push(
+            "Memory consumption is increasing. Check for memory-intensive applications or possible memory leaks."
         );
     }
 
@@ -218,8 +399,14 @@ function ResourceCapacity({
         }
     });
 
+    // ======================================
+    // UI
+    // ======================================
+
     return (
         <section className="resource-capacity">
+
+            {/* HEADER */}
 
             <div className="capacity-heading">
 
@@ -237,7 +424,7 @@ function ResourceCapacity({
 
             </div>
 
-            {/* CPU AND MEMORY */}
+            {/* CURRENT CPU AND MEMORY */}
 
             <div className="capacity-grid">
 
@@ -250,10 +437,39 @@ function ResourceCapacity({
 
                 <CapacityCard
                     title="Memory Pressure"
-                    value={Number.isFinite(memory) ? `${memory.toFixed(1)}%` : "--"}
+                    value={Number.isFinite(memory)
+                        ? `${memory.toFixed(1)}%`
+                        : "--"}
                     description="Current physical memory utilization"
                     status={memoryStatus}
                 />
+
+            </div>
+
+            {/* HISTORICAL RESOURCE TRENDS */}
+
+            <div className="capacity-disk-section">
+
+                <h3>Resource Trend Analysis</h3>
+
+                <p>
+                    Compares earlier and recent historical samples to identify
+                    increasing, decreasing or stable resource usage.
+                </p>
+
+                <div className="capacity-grid">
+
+                    <TrendCard
+                        title="CPU Usage Trend"
+                        trend={cpuTrend}
+                    />
+
+                    <TrendCard
+                        title="Memory Usage Trend"
+                        trend={memoryTrend}
+                    />
+
+                </div>
 
             </div>
 
@@ -356,7 +572,7 @@ function ResourceCapacity({
 
             </div>
 
-            {/* RECOMMENDATIONS */}
+            {/* CAPACITY RECOMMENDATIONS */}
 
             <div className="capacity-recommendations">
 
@@ -366,7 +582,7 @@ function ResourceCapacity({
 
                     <p className="capacity-all-good">
                         All monitored resources are currently within normal
-                        thresholds.
+                        thresholds and no increasing trends were detected.
                     </p>
 
                 ) : (
@@ -378,7 +594,9 @@ function ResourceCapacity({
                             key={index}
                         >
                             <span>!</span>
+
                             <p>{recommendation}</p>
+
                         </div>
 
                     ))
