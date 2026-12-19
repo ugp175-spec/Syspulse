@@ -1,9 +1,18 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import api from "../services/api";
 import "./ApiMonitoring.css";
+
+const initialForm = {
+    name: "",
+    url: "",
+    method: "GET",
+    intervalSeconds: 30,
+    browserMonitoringEnabled: false,
+    browserMonitoringIntervalSeconds: 300
+};
 
 function formatDate(value) {
     if (!value) return "Not checked yet";
@@ -21,6 +30,7 @@ function formatResponseTime(value) {
 
 function ApiMonitoring() {
     const { logout } = useAuth();
+    const formRef = useRef(null);
 
     const [services, setServices] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -28,13 +38,9 @@ function ApiMonitoring() {
     const [success, setSuccess] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [deletingId, setDeletingId] = useState("");
+    const [editingId, setEditingId] = useState("");
 
-    const [form, setForm] = useState({
-        name: "",
-        url: "",
-        method: "GET",
-        intervalSeconds: 30
-    });
+    const [form, setForm] = useState(initialForm);
 
     // Fetch monitored services
     const fetchServices = useCallback(async () => {
@@ -66,17 +72,29 @@ function ApiMonitoring() {
 
     // Handle form changes
     const handleChange = (event) => {
-        const { name, value } = event.target;
+        const { name, value, type, checked } = event.target;
 
         setForm((previous) => ({
             ...previous,
-            [name]: name === "intervalSeconds"
-                ? Number(value)
-                : value
+            [name]: type === "checkbox"
+                ? checked
+                : [
+                    "intervalSeconds",
+                    "browserMonitoringIntervalSeconds"
+                ].includes(name)
+                    ? Number(value)
+                    : value
         }));
     };
 
-    // Add a monitored service
+    // Reset form and exit edit mode
+    const resetForm = () => {
+        setForm(initialForm);
+        setEditingId("");
+        setError("");
+    };
+
+    // Add or update a monitored service
     const handleSubmit = async (event) => {
         event.preventDefault();
 
@@ -86,28 +104,56 @@ function ApiMonitoring() {
         try {
             setSubmitting(true);
 
-            await api.post("/monitored-services", form);
+            if (editingId) {
+                await api.put(
+                    `/monitored-services/${editingId}`,
+                    form
+                );
 
-            setSuccess("Service added successfully!");
+                setSuccess("Service updated successfully!");
+            } else {
+                await api.post("/monitored-services", form);
 
-            setForm({
-                name: "",
-                url: "",
-                method: "GET",
-                intervalSeconds: 30
-            });
+                setSuccess("Service added successfully!");
+            }
 
+            resetForm();
             await fetchServices();
+
         } catch (err) {
-            console.error("Add service error:", err);
+            console.error("Save service error:", err);
 
             setError(
                 err.response?.data?.message ||
-                "Unable to add this service."
+                "Unable to save this service."
             );
         } finally {
             setSubmitting(false);
         }
+    };
+
+    // Load a service into the form for editing
+    const handleEdit = (service) => {
+        setError("");
+        setSuccess("");
+
+        setEditingId(service._id);
+
+        setForm({
+            name: service.name || "",
+            url: service.url || "",
+            method: service.method || "GET",
+            intervalSeconds: service.intervalSeconds || 30,
+            browserMonitoringEnabled:
+                service.browserMonitoringEnabled || false,
+            browserMonitoringIntervalSeconds:
+                service.browserMonitoringIntervalSeconds || 300
+        });
+
+        formRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start"
+        });
     };
 
     // Delete a monitored service
@@ -125,9 +171,14 @@ function ApiMonitoring() {
 
             await api.delete(`/monitored-services/${serviceId}`);
 
+            if (editingId === serviceId) {
+                resetForm();
+            }
+
             setSuccess("Service deleted successfully!");
 
             await fetchServices();
+
         } catch (err) {
             console.error("Delete service error:", err);
 
@@ -148,6 +199,10 @@ function ApiMonitoring() {
         (service) => service.status === "offline"
     ).length;
 
+    const browserMonitoringCount = services.filter(
+        (service) => service.browserMonitoringEnabled
+    ).length;
+
     return (
         <div className="api-monitor-layout">
 
@@ -164,26 +219,17 @@ function ApiMonitoring() {
 
                     <p className="sidebar-label">WORKSPACE</p>
 
-                    <Link
-                        to="/dashboard"
-                        className="sidebar-link"
-                    >
+                    <Link to="/dashboard" className="sidebar-link">
                         <span>[=]</span>
                         Overview
                     </Link>
 
-                    <Link
-                        to="/dashboard"
-                        className="sidebar-link"
-                    >
+                    <Link to="/dashboard" className="sidebar-link">
                         <span>[PC]</span>
                         My Devices
                     </Link>
 
-                    <Link
-                        to="/services"
-                        className="sidebar-link active"
-                    >
+                    <Link to="/services" className="sidebar-link active">
                         <span>[API]</span>
                         API Monitoring
                     </Link>
@@ -256,19 +302,41 @@ function ApiMonitoring() {
                         </strong>
                     </div>
 
+                    <div className="service-summary-card">
+                        <span>BROWSER MONITORING</span>
+                        <strong className="browser-count">
+                            {browserMonitoringCount}
+                        </strong>
+                    </div>
+
                 </section>
 
-                {/* ADD SERVICE FORM */}
+                {/* ADD / EDIT SERVICE FORM */}
 
-                <section className="service-panel">
+                <section
+                    className="service-panel"
+                    ref={formRef}
+                >
 
                     <div className="service-panel-heading">
                         <div>
-                            <h2>Add a monitored service</h2>
+                            <h2>
+                                {editingId
+                                    ? "Edit monitored service"
+                                    : "Add a monitored service"}
+                            </h2>
+
                             <p>
-                                Enter a public API or server health-check URL.
+                                Configure uptime, DNS, SSL and browser
+                                performance monitoring.
                             </p>
                         </div>
+
+                        {editingId && (
+                            <span className="editing-label">
+                                EDITING SERVICE
+                            </span>
+                        )}
                     </div>
 
                     <form
@@ -330,7 +398,7 @@ function ApiMonitoring() {
 
                             <div className="service-form-group">
                                 <label htmlFor="service-interval">
-                                    Check interval
+                                    Uptime check interval
                                 </label>
 
                                 <select
@@ -348,15 +416,101 @@ function ApiMonitoring() {
 
                         </div>
 
-                        <button
-                            type="submit"
-                            className="add-service-button"
-                            disabled={submitting}
-                        >
-                            {submitting
-                                ? "Adding service..."
-                                : "+ Add service"}
-                        </button>
+                        {/* BROWSER MONITORING SETTINGS */}
+
+                        <div className="browser-monitoring-settings">
+
+                            <div className="browser-monitoring-heading">
+                                <div>
+                                    <h3>Browser Performance Monitoring</h3>
+
+                                    <p>
+                                        Measure real browser page-loading
+                                        performance using Playwright.
+                                    </p>
+                                </div>
+
+                                <label className="browser-toggle">
+                                    <input
+                                        type="checkbox"
+                                        name="browserMonitoringEnabled"
+                                        checked={
+                                            form.browserMonitoringEnabled
+                                        }
+                                        onChange={handleChange}
+                                    />
+
+                                    <span className="browser-toggle-slider" />
+                                </label>
+                            </div>
+
+                            <div className="browser-monitoring-control">
+
+                                <div>
+                                    <label htmlFor="browser-interval">
+                                        Browser check interval
+                                    </label>
+
+                                    <p>
+                                        Browser checks are resource-intensive.
+                                        Minimum interval is 5 minutes.
+                                    </p>
+                                </div>
+
+                                <select
+                                    id="browser-interval"
+                                    name="browserMonitoringIntervalSeconds"
+                                    value={
+                                        form.browserMonitoringIntervalSeconds
+                                    }
+                                    onChange={handleChange}
+                                    disabled={
+                                        !form.browserMonitoringEnabled
+                                    }
+                                >
+                                    <option value={300}>5 minutes</option>
+                                    <option value={600}>10 minutes</option>
+                                    <option value={900}>15 minutes</option>
+                                    <option value={1800}>30 minutes</option>
+                                    <option value={3600}>1 hour</option>
+                                </select>
+
+                            </div>
+
+                            <div className="browser-monitoring-info">
+                                {form.browserMonitoringEnabled
+                                    ? "Browser monitoring is enabled for this service."
+                                    : "Browser monitoring is disabled. Uptime, DNS and SSL monitoring remain active."}
+                            </div>
+
+                        </div>
+
+                        <div className="service-form-actions">
+
+                            <button
+                                type="submit"
+                                className="add-service-button"
+                                disabled={submitting}
+                            >
+                                {submitting
+                                    ? "Saving..."
+                                    : editingId
+                                        ? "Save changes"
+                                        : "+ Add service"}
+                            </button>
+
+                            {editingId && (
+                                <button
+                                    type="button"
+                                    className="cancel-edit-button"
+                                    onClick={resetForm}
+                                    disabled={submitting}
+                                >
+                                    Cancel
+                                </button>
+                            )}
+
+                        </div>
 
                     </form>
 
@@ -377,6 +531,7 @@ function ApiMonitoring() {
                     <div className="service-panel-heading">
                         <div>
                             <h2>Monitored services</h2>
+
                             <p>
                                 Live status of your registered APIs and servers.
                             </p>
@@ -397,6 +552,7 @@ function ApiMonitoring() {
 
                         <div className="service-empty-state">
                             <h3>No services added yet</h3>
+
                             <p>
                                 Add your first public API or server URL
                                 using the form above.
@@ -417,9 +573,9 @@ function ApiMonitoring() {
                                     <div className="service-item-main">
 
                                         <div className="service-item-title">
+
                                             <span
-                                                className={`service-status-dot ${service.status
-                                                    }`}
+                                                className={`service-status-dot ${service.status}`}
                                             />
 
                                             <div>
@@ -431,13 +587,14 @@ function ApiMonitoring() {
                                                         {service.name}
                                                     </Link>
                                                 </h3>
+
                                                 <p>{service.url}</p>
                                             </div>
+
                                         </div>
 
                                         <span
-                                            className={`service-status-badge ${service.status
-                                                }`}
+                                            className={`service-status-badge ${service.status}`}
                                         >
                                             {service.status}
                                         </span>
@@ -468,11 +625,37 @@ function ApiMonitoring() {
                                         </div>
 
                                         <div>
-                                            <span>CHECK INTERVAL</span>
+                                            <span>UPTIME INTERVAL</span>
                                             <strong>
                                                 {service.intervalSeconds}s
                                             </strong>
                                         </div>
+
+                                    </div>
+
+                                    <div className="service-monitoring-status">
+
+                                        <span>
+                                            Browser monitoring:
+                                            {" "}
+                                            <strong className={
+                                                service.browserMonitoringEnabled
+                                                    ? "browser-enabled"
+                                                    : "browser-disabled"
+                                            }>
+                                                {service.browserMonitoringEnabled
+                                                    ? "Enabled"
+                                                    : "Disabled"}
+                                            </strong>
+                                        </span>
+
+                                        {service.browserMonitoringEnabled && (
+                                            <span>
+                                                Every{" "}
+                                                {service.browserMonitoringIntervalSeconds / 60}
+                                                {" "}minutes
+                                            </span>
+                                        )}
 
                                     </div>
 
@@ -483,19 +666,30 @@ function ApiMonitoring() {
                                             {formatDate(service.lastCheckedAt)}
                                         </span>
 
-                                        <button
-                                            className="delete-service-button"
-                                            onClick={() =>
-                                                handleDelete(service._id)
-                                            }
-                                            disabled={
-                                                deletingId === service._id
-                                            }
-                                        >
-                                            {deletingId === service._id
-                                                ? "Deleting..."
-                                                : "Delete"}
-                                        </button>
+                                        <div className="service-action-buttons">
+
+                                            <button
+                                                className="edit-service-button"
+                                                onClick={() => handleEdit(service)}
+                                            >
+                                                Edit
+                                            </button>
+
+                                            <button
+                                                className="delete-service-button"
+                                                onClick={() =>
+                                                    handleDelete(service._id)
+                                                }
+                                                disabled={
+                                                    deletingId === service._id
+                                                }
+                                            >
+                                                {deletingId === service._id
+                                                    ? "Deleting..."
+                                                    : "Delete"}
+                                            </button>
+
+                                        </div>
 
                                     </div>
 

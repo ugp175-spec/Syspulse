@@ -441,3 +441,224 @@
     }
 }
 
+/* BROWSER PERFORMANCE MONITORING */
+
+.browser-performance-section {
+    margin-bottom: 25px;
+}
+
+.browser-performance-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 18px;
+    margin-bottom: 20px;
+}
+
+.browser-performance-heading h2 {
+    font-size: 21px;
+    margin: 7px 0;
+}
+
+.browser-performance-heading p {
+    color: #91a0b2;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.browser-monitoring-badge {
+    padding: 7px 12px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.browser-monitoring-badge.enabled {
+    color: #2dd4bf;
+    background: rgba(45, 212, 191, 0.12);
+}
+
+.browser-monitoring-badge.disabled {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+}
+
+.browser-metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 16px;
+}
+
+.browser-metric-card {
+    min-width: 0;
+    padding: 19px;
+    background: #111923;
+    border: 1px solid #263444;
+    border-radius: 10px;
+}
+
+.browser-metric-card span {
+    display: block;
+    color: #91a0b2;
+    font-size: 9px;
+    letter-spacing: 0.7px;
+    line-height: 1.5;
+}
+
+.browser-metric-card strong {
+    display: block;
+    margin-top: 13px;
+    color: #2dd4bf;
+    font-size: 25px;
+    overflow-wrap: anywhere;
+}
+
+.browser-metric-card small {
+    display: block;
+    margin-top: 6px;
+    color: #64748b;
+    font-size: 10px;
+}
+
+.browser-resource-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.browser-resource-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 16px;
+    background: #0e151f;
+    border: 1px solid #263444;
+    border-radius: 9px;
+}
+
+.browser-resource-summary span {
+    color: #91a0b2;
+    font-size: 11px;
+}
+
+.browser-resource-summary strong {
+    color: #e8edf5;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+}
+
+.browser-performance-panel {
+    padding: 22px;
+    margin-bottom: 18px;
+    background: #111923;
+    border: 1px solid #263444;
+    border-radius: 10px;
+}
+
+.browser-panel-heading {
+    margin-bottom: 20px;
+}
+
+.browser-panel-heading h3 {
+    font-size: 16px;
+    margin-bottom: 7px;
+}
+
+.browser-panel-heading p {
+    color: #91a0b2;
+    font-size: 12px;
+}
+
+.browser-performance-chart {
+    width: 100%;
+    height: 300px;
+}
+
+.browser-performance-message {
+    padding: 22px;
+    color: #91a0b2;
+    font-size: 13px;
+    line-height: 1.6;
+    background: #111923;
+    border: 1px solid #263444;
+    border-radius: 10px;
+}
+
+.browser-performance-error {
+    padding: 15px;
+    color: #fca5a5;
+    font-size: 13px;
+    background: rgba(248, 113, 113, 0.08);
+    border: 1px solid rgba(248, 113, 113, 0.2);
+    border-radius: 8px;
+}
+
+.browser-check-status {
+    display: inline-block;
+    padding: 5px 8px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.browser-check-status.success {
+    color: #2dd4bf;
+    background: rgba(45, 212, 191, 0.12);
+}
+
+.browser-check-status.http_error,
+.browser-check-status.failed {
+    color: #f87171;
+    background: rgba(248, 113, 113, 0.12);
+}
+
+.browser-page-title {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.browser-last-checked {
+    color: #64748b;
+    font-size: 11px;
+    text-align: right;
+}
+
+@media (max-width: 1100px) {
+    .browser-metrics-grid,
+    .browser-resource-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 700px) {
+    .browser-performance-heading {
+        flex-direction: column;
+    }
+
+    .browser-metrics-grid,
+    .browser-resource-summary {
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+    }
+
+    .browser-metric-card {
+        padding: 14px;
+    }
+
+    .browser-metric-card strong {
+        font-size: 20px;
+    }
+
+    .browser-performance-panel {
+        padding: 14px;
+    }
+
+    .browser-performance-chart {
+        height: 250px;
+    }
+}

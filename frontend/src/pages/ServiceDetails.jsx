@@ -14,6 +14,7 @@ import {
 import api from "../services/api";
 import { useAuth } from "../context/useAuth";
 import "./ServiceDetails.css";
+import BrowserPerformancePanel from "../components/BrowserPerformancePanel";
 
 function formatDate(value) {
     if (!value) return "--";
@@ -354,6 +355,13 @@ function ServiceDetails() {
                     </div>
 
                 </section>
+
+                                {/* BROWSER PERFORMANCE MONITORING */}
+
+                <BrowserPerformancePanel
+                    serviceId={serviceId}
+                    service={service}
+                />
 
 
                 {/* GENERAL STATISTICS */}

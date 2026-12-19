@@ -5,6 +5,7 @@ const router = express.Router();
 
 const {
     createMonitoredService,
+    updateMonitoredService,
     getMonitoredServices,
     getMonitoredServiceById,
     deleteMonitoredService,
@@ -13,35 +14,80 @@ const {
 } = require("../controllers/monitoredServices.controller");
 
 const {
+    getBrowserPerformanceHistory
+} = require("../controllers/browserPerformance.controller");
+
+const {
     authenticateUser
 } = require("../middleware/userAuth");
 
 // All routes require user authentication
 router.use(authenticateUser);
 
-// Add a service
+
+// ======================================
+// CREATE A SERVICE
+// ======================================
+
 router.post("/", createMonitoredService);
 
-// Get all services
+
+// ======================================
+// GET ALL USER SERVICES
+// ======================================
+
 router.get("/", getMonitoredServices);
 
 
-// Get service monitoring history
+// ======================================
+// UPDATE A SERVICE
+// ======================================
+
+router.put("/:serviceId", updateMonitoredService);
+
+
+// ======================================
+// GET SERVICE MONITORING HISTORY
+// ======================================
+
 router.get(
     "/:serviceId/history",
     getServiceHistory
 );
 
-// Get service uptime statistics
+
+// ======================================
+// GET SERVICE UPTIME STATISTICS
+// ======================================
+
 router.get(
     "/:serviceId/stats",
     getServiceStats
 );
 
-// Get one service
+
+// ======================================
+// GET BROWSER PERFORMANCE HISTORY
+// ======================================
+
+router.get(
+    "/:serviceId/browser-performance",
+    getBrowserPerformanceHistory
+);
+
+
+// ======================================
+// GET ONE SERVICE
+// ======================================
+
 router.get("/:serviceId", getMonitoredServiceById);
 
-// Delete a service
+
+// ======================================
+// DELETE A SERVICE
+// ======================================
+
 router.delete("/:serviceId", deleteMonitoredService);
+
 
 module.exports = router;

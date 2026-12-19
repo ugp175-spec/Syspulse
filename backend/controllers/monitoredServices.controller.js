@@ -1,11 +1,11 @@
 
 const mongoose = require("mongoose");
 const MonitoredService = require("../models/MonitoredService");
+const ServiceCheck = require("../models/ServiceCheck");
+
 const {
     validateServiceUrl
 } = require("../utils/urlValidator");
-
-const ServiceCheck = require("../models/ServiceCheck");
 
 
 // ======================================
@@ -19,7 +19,9 @@ async function createMonitoredService(req, res) {
             url,
             method = "GET",
             intervalSeconds = 30,
-            timeoutMs = 10000
+            timeoutMs = 10000,
+            browserMonitoringEnabled = false,
+            browserMonitoringIntervalSeconds = 300
         } = req.body;
 
         if (
@@ -34,7 +36,10 @@ async function createMonitoredService(req, res) {
             });
         }
 
-        if (name.trim().length > 100 || url.trim().length > 2048) {
+        if (
+            name.trim().length > 100 ||
+            url.trim().length > 2048
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Service name or URL is too long"
@@ -78,13 +83,32 @@ async function createMonitoredService(req, res) {
             });
         }
 
+        if (typeof browserMonitoringEnabled !== "boolean") {
+            return res.status(400).json({
+                success: false,
+                message: "Browser monitoring enabled must be true or false"
+            });
+        }
+
+        if (
+            !Number.isInteger(browserMonitoringIntervalSeconds) ||
+            browserMonitoringIntervalSeconds < 300
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Browser monitoring interval must be at least 300 seconds"
+            });
+        }
+
         const service = await MonitoredService.create({
             owner: req.userId,
             name: name.trim(),
             url: url.trim(),
             method,
             intervalSeconds,
-            timeoutMs
+            timeoutMs,
+            browserMonitoringEnabled,
+            browserMonitoringIntervalSeconds
         });
 
         return res.status(201).json({
@@ -106,6 +130,203 @@ async function createMonitoredService(req, res) {
         return res.status(500).json({
             success: false,
             message: "Could not create monitored service"
+        });
+    }
+}
+
+
+// ======================================
+// UPDATE A MONITORED SERVICE
+// ======================================
+
+async function updateMonitoredService(req, res) {
+    try {
+        const { serviceId } = req.params;
+
+        if (!mongoose.Types.ObjectId.isValid(serviceId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid service ID"
+            });
+        }
+
+        const service = await MonitoredService.findOne({
+            _id: serviceId,
+            owner: req.userId
+        });
+
+        if (!service) {
+            return res.status(404).json({
+                success: false,
+                message: "Monitored service not found"
+            });
+        }
+
+        const {
+            name,
+            url,
+            method,
+            intervalSeconds,
+            timeoutMs,
+            browserMonitoringEnabled,
+            browserMonitoringIntervalSeconds
+        } = req.body;
+
+        // Update service name
+        if (name !== undefined) {
+            if (
+                typeof name !== "string" ||
+                !name.trim() ||
+                name.trim().length > 100
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Service name must contain 1-100 characters"
+                });
+            }
+
+            service.name = name.trim();
+        }
+
+        // Update and validate URL
+        if (url !== undefined) {
+            if (
+                typeof url !== "string" ||
+                !url.trim() ||
+                url.trim().length > 2048
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "A valid service URL is required"
+                });
+            }
+
+            try {
+                await validateServiceUrl(url.trim());
+            } catch (validationError) {
+                return res.status(400).json({
+                    success: false,
+                    message: validationError.message
+                });
+            }
+
+            service.url = url.trim();
+
+            // Reset current uptime and security status.
+            service.status = "pending";
+            service.lastCheckedAt = null;
+            service.lastSuccessAt = null;
+            service.lastResponseTimeMs = null;
+            service.lastStatusCode = null;
+            service.consecutiveFailures = 0;
+            service.consecutiveSlowChecks = 0;
+            service.consecutiveHealthyChecks = 0;
+            service.dns = null;
+            service.ssl = null;
+        }
+
+        // Update HTTP method
+        if (method !== undefined) {
+            if (!["GET", "HEAD"].includes(method)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Method must be GET or HEAD"
+                });
+            }
+
+            service.method = method;
+        }
+
+        // Update normal monitoring interval
+        if (intervalSeconds !== undefined) {
+            if (
+                !Number.isInteger(intervalSeconds) ||
+                intervalSeconds < 30
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Monitoring interval must be at least 30 seconds"
+                });
+            }
+
+            service.intervalSeconds = intervalSeconds;
+        }
+
+        // Update request timeout
+        if (timeoutMs !== undefined) {
+            if (
+                !Number.isInteger(timeoutMs) ||
+                timeoutMs < 1000 ||
+                timeoutMs > 30000
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Timeout must be between 1000 and 30000 ms"
+                });
+            }
+
+            service.timeoutMs = timeoutMs;
+        }
+
+        // Enable or disable browser monitoring
+        if (browserMonitoringEnabled !== undefined) {
+            if (typeof browserMonitoringEnabled !== "boolean") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Browser monitoring enabled must be true or false"
+                });
+            }
+
+            service.browserMonitoringEnabled =
+                browserMonitoringEnabled;
+        }
+
+        // Update browser monitoring interval
+        if (browserMonitoringIntervalSeconds !== undefined) {
+            if (
+                !Number.isInteger(browserMonitoringIntervalSeconds) ||
+                browserMonitoringIntervalSeconds < 300
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Browser monitoring interval must be at least 300 seconds"
+                });
+            }
+
+            service.browserMonitoringIntervalSeconds =
+                browserMonitoringIntervalSeconds;
+        }
+
+        // Make an enabled service eligible for a fresh browser check.
+        if (
+            url !== undefined ||
+            browserMonitoringEnabled !== undefined ||
+            browserMonitoringIntervalSeconds !== undefined
+        ) {
+            service.lastBrowserCheckedAt = null;
+        }
+
+        await service.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Service updated successfully",
+            service
+        });
+
+    } catch (error) {
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "You are already monitoring this URL"
+            });
+        }
+
+        console.error("Update monitored service error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Could not update monitored service"
         });
     }
 }
@@ -463,6 +684,7 @@ async function getServiceStats(req, res) {
 
 module.exports = {
     createMonitoredService,
+    updateMonitoredService,
     getMonitoredServices,
     getMonitoredServiceById,
     deleteMonitoredService,
