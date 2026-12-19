@@ -95,6 +95,23 @@ const monitoredServiceSchema = new mongoose.Schema(
         ssl: {
             type: mongoose.Schema.Types.Mixed,
             default: null
+        },
+
+        // Browser performance monitoring
+        browserMonitoringEnabled: {
+            type: Boolean,
+            default: false
+        },
+
+        browserMonitoringIntervalSeconds: {
+            type: Number,
+            default: 300,
+            min: 300
+        },
+
+        lastBrowserCheckedAt: {
+            type: Date,
+            default: null
         }
     },
     {
@@ -111,6 +128,11 @@ monitoredServiceSchema.index(
     { owner: 1, url: 1 },
     { unique: true }
 );
+
+monitoredServiceSchema.index({
+    browserMonitoringEnabled: 1,
+    lastBrowserCheckedAt: 1
+});
 
 module.exports = mongoose.model(
     "MonitoredService",
