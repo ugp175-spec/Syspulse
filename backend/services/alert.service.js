@@ -134,8 +134,6 @@ async function processMetricAlert({
             threshold
         });
     } catch (error) {
-        // Another incoming report may have created this alert
-        // at almost the same time.
         if (error.code !== 11000) {
             throw error;
         }
@@ -149,7 +147,6 @@ async function processMetricAlerts(deviceId, metrics) {
         .select("_id owner deviceId")
         .lean();
 
-    // Don't create alerts for devices that haven't been claimed.
     if (!device) {
         return;
     }
@@ -210,7 +207,6 @@ async function processMetricAlerts(deviceId, metrics) {
 }
 
 async function processServiceAlert(service, result) {
-
     const sourceKey = "availability";
 
     const existingAlert = await Alert.findOne({
@@ -220,12 +216,7 @@ async function processServiceAlert(service, result) {
         status: "active"
     });
 
-    // ======================================
-    // SERVICE RECOVERED
-    // ======================================
-
     if (result.status === "online") {
-
         if (existingAlert) {
             await Alert.findByIdAndUpdate(existingAlert._id, {
                 $set: {
@@ -243,10 +234,6 @@ async function processServiceAlert(service, result) {
         return;
     }
 
-    // ======================================
-    // SERVICE OFFLINE
-    // ======================================
-
     const title = `API OFFLINE: ${service.name}`;
 
     const message =
@@ -254,9 +241,7 @@ async function processServiceAlert(service, result) {
         `HTTP status: ${result.statusCode || "N/A"}. ` +
         `Error: ${result.error || "Server unavailable"}.`;
 
-    // Update existing alert instead of creating duplicates
     if (existingAlert) {
-
         await Alert.findByIdAndUpdate(existingAlert._id, {
             $set: {
                 message,
@@ -267,9 +252,7 @@ async function processServiceAlert(service, result) {
         return;
     }
 
-    // Create a new alert
     try {
-
         await Alert.create({
             user: service.owner,
             service: service._id,
@@ -285,37 +268,34 @@ async function processServiceAlert(service, result) {
         );
 
     } catch (error) {
-
-        // Handle simultaneous checks creating the same alert
         if (error.code !== 11000) {
             throw error;
         }
     }
 }
 
-
 async function processServicePerformanceAlert(service, result) {
-
     const sourceKey = "response_time";
     const WARNING_THRESHOLD = 1000;
     const CRITICAL_THRESHOLD = 2000;
     const REQUIRED_SLOW_CHECKS = 3;
     const REQUIRED_HEALTHY_CHECKS = 2;
 
-    // Offline detection is handled separately.
     if (result.status !== "online") {
         return;
     }
 
     const responseTime = result.responseTimeMs;
 
-    if (typeof responseTime !== "number" || !Number.isFinite(responseTime)) {
+    if (
+        typeof responseTime !== "number" ||
+        !Number.isFinite(responseTime)
+    ) {
         return;
     }
 
     const isSlow = responseTime >= WARNING_THRESHOLD;
 
-    // Update consecutive check counters.
     const consecutiveSlowChecks = isSlow
         ? (service.consecutiveSlowChecks || 0) + 1
         : 0;
@@ -341,9 +321,7 @@ async function processServicePerformanceAlert(service, result) {
         status: "active"
     });
 
-    // Resolve after two consecutive healthy checks.
     if (!isSlow) {
-
         if (
             existingAlert &&
             consecutiveHealthyChecks >= REQUIRED_HEALTHY_CHECKS
@@ -373,7 +351,6 @@ async function processServicePerformanceAlert(service, result) {
         return;
     }
 
-    // Wait for three consecutive slow checks.
     if (consecutiveSlowChecks < REQUIRED_SLOW_CHECKS) {
         return;
     }
@@ -390,9 +367,7 @@ async function processServicePerformanceAlert(service, result) {
         `${service.name} response time is ${responseTime} ms. ` +
         `Threshold: ${WARNING_THRESHOLD} ms.`;
 
-    // Update an existing alert instead of creating duplicates.
     if (existingAlert) {
-
         await Alert.findByIdAndUpdate(existingAlert._id, {
             $set: {
                 severity,
@@ -408,7 +383,6 @@ async function processServicePerformanceAlert(service, result) {
     }
 
     try {
-
         await Alert.create({
             user: service.owner,
             service: service._id,
@@ -426,13 +400,11 @@ async function processServicePerformanceAlert(service, result) {
         );
 
     } catch (error) {
-
         if (error.code !== 11000) {
             throw error;
         }
     }
 }
-
 
 async function processServiceSecurityAlerts(service, result) {
 
@@ -452,7 +424,6 @@ async function processServiceSecurityAlerts(service, result) {
             status: "active"
         });
 
-        // No issue: resolve an existing alert
         if (!severity) {
             if (existingAlert) {
                 await Alert.findByIdAndUpdate(existingAlert._id, {
@@ -471,7 +442,6 @@ async function processServiceSecurityAlerts(service, result) {
             return;
         }
 
-        // Update an existing alert
         if (existingAlert) {
             await Alert.findByIdAndUpdate(existingAlert._id, {
                 $set: {
@@ -487,7 +457,6 @@ async function processServiceSecurityAlerts(service, result) {
             return;
         }
 
-        // Create a new alert
         try {
             await Alert.create({
                 user: service.owner,
@@ -513,27 +482,37 @@ async function processServiceSecurityAlerts(service, result) {
     }
 
     // ======================================
-    // DNS FAILURE ALERT
+    // DNS FAILURE ALERTS
     // ======================================
 
-    const dnsFailed = result.dns?.status === "failed";
+    const dnsStatus = result.dns?.status;
 
-    await updateSecurityAlert({
-        metricType: "dns_failure",
-        sourceKey: "dns",
-        severity: dnsFailed ? "critical" : null,
-        title: `DNS FAILURE: ${service.name}`,
-        message: dnsFailed
-            ? `DNS resolution failed for ${service.url}. Error: ${result.dns.error || "Unknown DNS error"}`
-            : `${service.name} DNS resolution has recovered.`
-    });
+    if (dnsStatus === "failed") {
+        await updateSecurityAlert({
+            metricType: "dns_failure",
+            sourceKey: "dns",
+            severity: "critical",
+            title: `DNS FAILURE: ${service.name}`,
+            message:
+                `DNS resolution failed for ${service.url}. ` +
+                `Error: ${result.dns.error || "Unknown DNS error"}`
+        });
+
+    } else if (dnsStatus === "resolved") {
+        await updateSecurityAlert({
+            metricType: "dns_failure",
+            sourceKey: "dns",
+            severity: null,
+            title: "",
+            message: `${service.name} DNS resolution has recovered.`
+        });
+    }
 
     // ======================================
     // SSL CERTIFICATE ALERTS
     // ======================================
 
     if (result.ssl?.status === "invalid") {
-
         await updateSecurityAlert({
             metricType: "ssl_invalid",
             sourceKey: "ssl",
@@ -544,19 +523,22 @@ async function processServiceSecurityAlerts(service, result) {
                 `Error: ${result.ssl.error || "Certificate validation failed"}.`
         });
 
-        // An invalid certificate should not also create an expiry alert.
         await updateSecurityAlert({
             metricType: "ssl_expiring",
             sourceKey: "ssl",
             severity: null,
             title: "",
-            message: `${service.name} SSL expiry alert cleared because the certificate is invalid.`
+            message:
+                `${service.name} SSL expiry alert cleared because the certificate is invalid.`
         });
 
         return;
     }
 
-    // Resolve invalid-certificate alert after successful verification.
+    if (result.ssl?.status !== "valid") {
+        return;
+    }
+
     await updateSecurityAlert({
         metricType: "ssl_invalid",
         sourceKey: "ssl",
@@ -564,11 +546,6 @@ async function processServiceSecurityAlerts(service, result) {
         title: "",
         message: `${service.name} SSL certificate is valid again.`
     });
-
-    // HTTP services do not have SSL certificates.
-    if (result.ssl?.status !== "valid") {
-        return;
-    }
 
     const daysRemaining = result.ssl.daysRemaining;
 
@@ -599,11 +576,9 @@ async function processServiceSecurityAlerts(service, result) {
     });
 }
 
-
 module.exports = {
     processMetricAlerts,
     processServiceAlert,
     processServicePerformanceAlert,
     processServiceSecurityAlerts
 };
-
